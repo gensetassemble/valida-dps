@@ -3,6 +3,8 @@ import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { FileDown, FileUp, LoaderCircle, ScanSearch, ArrowRight } from "lucide-react";
+import { ImportGuide } from "./import-guide";
 import { DOMAINS, DOMAIN_LABELS, FIELDS, type ImportDomain } from "./normalize";
 export function ImportUpload({
   branch,
@@ -81,6 +83,7 @@ export function ImportUpload({
           <select
             name="domain"
             value={domain}
+            disabled={busy}
             onChange={(e) => {
               setDomain(e.target.value as ImportDomain);
               setHeaders([]);
@@ -95,15 +98,17 @@ export function ImportUpload({
           </select>
         </label>
       )}
-      <label className="block text-xs font-semibold">
-        {clientImport ? "File pembaruan sertifikat klien" : personnelImport ? "File pembaruan kompetensi personil" : "CSV UTF-8 / XLSX / XLS / XLSB, maksimum 5 MiB"}
+      {guidedImport && <ImportGuide kind={personnelImport ? "personnel" : "clients"} phase={headers.length ? "review" : "upload"}/>}
+      <label className="block rounded-xl border border-dashed border-blue-200 bg-blue-50/40 p-3 text-xs font-semibold">
+        <span className="flex items-center gap-2 text-blue-950"><FileUp size={16} aria-hidden="true"/>{clientImport ? "File pembaruan sertifikat klien" : personnelImport ? "File pembaruan kompetensi personil" : "CSV UTF-8 / XLSX / XLS / XLSB, maksimum 5 MiB"}</span>
         <Input
           name="file"
           type="file"
           accept=".csv,.xlsx,.xls,.xlsb"
           required
-          onChange={() => setHeaders([])}
-          className="mt-1"
+          disabled={busy}
+          onChange={() => { setHeaders([]); setMessage(""); }}
+          className="mt-2 bg-white"
         />
         {guidedImport && (
           <span className="mt-1 block font-normal leading-snug text-muted-foreground">
@@ -117,22 +122,10 @@ export function ImportUpload({
           <Input name="sheet" className="mt-2" />
         </label>
       )}
-      {guidedImport && <>
-        <p className="text-xs leading-snug text-muted-foreground">Data baru berubah setelah Anda memilih <strong>Terapkan pembaruan</strong>.</p>
-        <details className="rounded-lg border border-teal-100 bg-teal-50/40 px-3 py-2 text-xs">
-          <summary className="cursor-pointer font-semibold text-teal-900">Petunjuk pengisian</summary>
-          <ul className="mt-2 list-disc space-y-1 pl-4 leading-snug text-muted-foreground">
-            <li>{personnelImport ? "Gunakan hasil ekspor kompetensi atau tabel lama. Lengkapi nama, NPP, judul lisensi, nomor sertifikat, tanggal, dan keterangan." : "Isi portofolio, pelanggan, jenis dan nomor sertifikat. Tanggal terbit wajib untuk sertifikat baru."}</li>
-            <li>Nama lembar dan susunan kolom dicocokkan otomatis. Periksa hasil pembacaan; cocokkan kolom bila diperlukan.</li>
-            <li>Baris identik dilewati. Perubahan nomor atau tanggal sertifikat perlu diperiksa sebelum diterapkan.</li>
-            {personnelImport && <li>Catatan perpanjangan membuat proses Sedang Diproses saat sertifikat masuk 90 hari terakhir atau telah berakhir.</li>}
-          </ul>
-        </details>
-      </>}
       {headers.length > 0 && (
-        <details open>
-          <summary className="cursor-pointer text-sm font-semibold">
-            Cocokkan kolom file
+        <details className="rounded-xl border border-border bg-white p-3">
+          <summary className="cursor-pointer text-xs font-semibold text-teal-800">
+            Periksa kecocokan kolom · ubah bila diperlukan
           </summary>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {Object.entries(FIELDS[domain]).map(([k, label]) => (
@@ -156,28 +149,23 @@ export function ImportUpload({
       <p role="status" className={message ? "text-xs text-amber-900" : "hidden"}>
         {message}
       </p>
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
+        <Button asChild variant="export"><a href={"/api/imports/template?domain=" + domain + "&branch=" + branch}><FileDown aria-hidden="true"/>Unduh template XLSX</a></Button>
         <Button
           name="operation"
           value="preview"
           disabled={busy}
           variant="outline"
         >
-          Periksa file
+          {busy ? <LoaderCircle className="animate-spin" aria-hidden="true"/> : <ScanSearch aria-hidden="true"/>}Periksa file
         </Button>
         <Button
           name="operation"
           value="stage"
           disabled={busy || !headers.length}
         >
-          Lanjut periksa perubahan
+          <ArrowRight aria-hidden="true"/>Lanjut periksa perubahan
         </Button>
-        <a
-          className="py-2 text-xs underline"
-          href={"/api/imports/template?domain=" + domain + "&branch=" + branch}
-        >
-          Unduh template XLSX
-        </a>
       </div>
     </form>
   );

@@ -29,8 +29,8 @@ export async function parseSource(
   ) => {
     if (!values.some((v) => clean(v))) return;
     if (
-      domain === "clients" &&
-      values.some((value) => clean(value).includes(CLIENT_TEMPLATE_EXAMPLE_MARKER))
+      (domain === "clients" || domain === "personnel") &&
+      values.some((value) => clean(value).toUpperCase().includes(CLIENT_TEMPLATE_EXAMPLE_MARKER))
     )
       return;
     if (
@@ -97,8 +97,10 @@ export async function parseSource(
           .getRow(row + 1)
           .eachCell({ includeEmpty: true }, (cell, index) => (next[index - 1] = clean(cell.text)));
         const labels = [...current, ...next];
-        const human = labels.includes("NPP") && labels.includes("NAMA PEGAWAI") && labels.includes("JUDUL LISENSI");
-        const technical = labels.includes("employee_id") && labels.includes("original_title");
+        // Anchor the header on identity columns in this row. A merged report
+        // title above it must not be mistaken for the table header.
+        const human = current.includes("NPP") && current.includes("NAMA PEGAWAI") && labels.includes("JUDUL LISENSI");
+        const technical = current.includes("employee_id") && labels.includes("original_title");
         if (!human && !technical) continue;
         const hasSubheader = next.includes("TERBIT") || next.includes("BERAKHIR");
         const length = Math.max(current.length, hasSubheader ? next.length : 0);
@@ -174,7 +176,7 @@ export async function parseSource(
   } else throw Error("Gunakan CSV UTF-8, XLSX, XLS, atau XLSB.");
   if (!source.length)
     throw Error(
-      domain === "clients"
+      domain === "clients" || domain === "personnel"
         ? "Belum ada data yang dapat diimpor. Isi setidaknya satu baris di bawah baris contoh."
         : "Tidak ada baris data yang dapat diimpor.",
     );

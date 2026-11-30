@@ -4,6 +4,7 @@ import { z } from "zod";
 import { importApiContext } from "@/features/imports/server";
 import { DOMAINS, FIELDS } from "@/features/imports/normalize";
 import { readableXlsx } from "@/lib/xlsx-readability";
+import { addPersonnelTemplate, PERSONNEL_TEMPLATE_FILENAME } from "@/features/imports/personnel-template";
 import {
   CLIENT_CERTIFICATE_TEMPLATE_COLUMNS,
   CLIENT_TEMPLATE_EXAMPLE_MARKER,
@@ -13,15 +14,23 @@ export async function GET(r: NextRequest) {
     .enum(DOMAINS)
     .safeParse(r.nextUrl.searchParams.get("domain"));
   if (!domain.success) return new NextResponse(null, { status: 400 });
-  if (
-    !(await importApiContext(r.nextUrl.searchParams.get("branch") || undefined, domain.data))
-  )
+  const context = await importApiContext(r.nextUrl.searchParams.get("branch") || undefined, domain.data);
+  if (!context)
     return NextResponse.json(
       { error: "Akses impor ditolak." },
       { status: 403 },
     );
   const book = new ExcelJS.Workbook();
   book.creator = "VALIDA";
+  if (domain.data === "personnel") {
+    addPersonnelTemplate(book, context.branch);
+    const bytes = await readableXlsx(new Uint8Array(await book.xlsx.writeBuffer()));
+    return new NextResponse(new Uint8Array(bytes), { headers: {
+      "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "Content-Disposition": `attachment; filename="${PERSONNEL_TEMPLATE_FILENAME}"`,
+      "Cache-Control": "private, no-store",
+    } });
+  }
   const isClientTemplate = domain.data === "clients";
   const s = book.addWorksheet(isClientTemplate ? "Sertifikat_Klien" : "Data");
   if (isClientTemplate) {
