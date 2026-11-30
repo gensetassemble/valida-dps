@@ -38,7 +38,7 @@ export const GUIDE_VISUALS = {
   ekspor: [list("search"), list("export"), scene("report", "portfolio"), scene("report", "summary"), scene("report", "detail")],
   status: [scene("dashboard", "priority"), record("dates"), record("process"), qc("source")],
   master: [scene("master", "groups"), scene("master", "search"), form("identity"), scene("master", "assignments")],
-  pegawai: [scene("master", "search"), form("identity"), form("save"), scene("master", "identity"), scene("accounts", "identity")],
+  pegawai: [scene("master", "search"), form("identity"), form("save"), scene("master", "identity"), scene("accounts", "identity"), list("export")],
   "klien-data": [scene("master", "identity"), form("identity"), form("dates"), record("documents"), scene("pipeline", "columns")],
   "impor-klien": [upload("template"), upload("file"), upload("review"), upload("reason"), upload("mapping"), upload("apply")],
   pipeline: [scene("pipeline", "card"), scene("mail", "recipient"), scene("pipeline", "contact"), scene("pipeline", "history"), scene("pipeline", "columns"), record("history")],
