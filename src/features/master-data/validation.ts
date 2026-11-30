@@ -7,6 +7,7 @@ import { initialCalibrationFields } from "@/features/operations/monitoring";
 import { measurementGroupsSchema } from "@/features/operations/measurement-groups";
 import { normalizeEquipmentUnit } from "@/features/operations/equipment-units";
 import { normalizeCalibrationLaboratory } from "@/features/operations/calibration-laboratories";
+import { employeeIdentitySchema, checkEmployeeNpp } from "./employee-identity";
 const emptyToNull = (value: unknown) =>
   typeof value === "string" && !value.trim() ? null : value;
 function fieldSchema(field: Field) {
@@ -122,7 +123,9 @@ export function recordSchema(entity: EntityConfig, editing = false) {
     )
       continue;
     if (editing && (field.key === entity.idKey || field.immutable)) continue;
-    shape[field.key] = entity.key === "kalibrasi-alat" && field.key === "unit"
+    shape[field.key] = entity.key === "pegawai" && field.key in employeeIdentitySchema.shape
+      ? employeeIdentitySchema.shape[field.key as keyof typeof employeeIdentitySchema.shape]
+      : entity.key === "kalibrasi-alat" && field.key === "unit"
       ? fieldSchema(field).transform((value) => typeof value === "string" ? normalizeEquipmentUnit(value) : value)
       : ["kalibrasi-alat", "riwayat-kalibrasi"].includes(entity.key) && ["laboratory", "initial_laboratory"].includes(field.key)
         ? fieldSchema(field).transform((value) => typeof value === "string" ? normalizeCalibrationLaboratory(value) : value)
@@ -139,6 +142,7 @@ export function recordSchema(entity: EntityConfig, editing = false) {
     .object(shape)
     .strict()
     .superRefine((values, context) => {
+      if (entity.key === "pegawai") checkEmployeeNpp(values, context);
       const base =
         values[
           entity.key === "riwayat-kalibrasi" || values.calculation_base === "issue_date"

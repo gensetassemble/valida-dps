@@ -16,6 +16,8 @@ import { createClientReference } from "./client-reference-actions";
 import { SearchableLookup } from "./searchable-lookup";
 import { ContractMoneyInput } from "./contract-money-input";
 import { DirectoryActionsDialog } from "./directory-actions-dialog";
+import { EmployeeIdentityFields } from "./employee-identity-fields";
+import { EMPLOYEE_IDENTITY_KEYS, employeeUsesNpp } from "./employee-identity";
 import { MeasurementGroupsInput } from "@/features/operations/measurement-groups-input";
 import {
   measurementInputs,
@@ -402,6 +404,7 @@ export function RecordForm({
           : initialValue(field, row, userId, entity.key),
     ]),
   );
+  if (entity.key === "pegawai" && !employeeUsesNpp(defaults.employment_category)) defaults.npp = "";
   if (["kalibrasi-alat", "riwayat-kalibrasi"].includes(entity.key)) {
     for (const field of editableFields) {
       if (pairedCalibrationField(field.key)) {
@@ -454,6 +457,7 @@ export function RecordForm({
   const internalLaboratory = calibrationChoiceValue(calibrationInternal, calibrationExternal) === "√";
   const portfolio = useWatch({ control, name: "portfolio_id" });
   const profileEmployee = useWatch({ control, name: "employee_id" });
+  const employeeIdentity = useWatch({ control, name: [...EMPLOYEE_IDENTITY_KEYS] });
   const calibrationDate = useWatch({
     control,
     name: initialEquipment ? "initial_calibration_date" : "calibration_date",
@@ -588,15 +592,25 @@ export function RecordForm({
           }
           return persist(values);
         },invalid=>{
+          if (entity.key === "pegawai") {
+            document.getElementById(Object.keys(invalid)[0])?.focus();
+            return;
+          }
           if(!sections.length)return;
           const key=Object.keys(invalid)[0];
           if(key){setFormSection(certificateFieldSection(entity.key,key));requestAnimationFrame(()=>document.getElementById(key)?.focus());}
         })}
       >
-        {!sections.length && <div className="rounded-lg border border-border bg-surface-muted px-3 py-2 text-[11px] leading-5 text-muted-foreground">
+        {!sections.length && entity.key !== "pegawai" && <div className="rounded-lg border border-border bg-surface-muted px-3 py-2 text-[11px] leading-5 text-muted-foreground">
           Cabang <strong className="text-brand-navy">{branch}</strong>
         </div>}
         {!!sections.length && <SectionNavigation items={sections} value={formSection} onChange={setFormSection}/>}
+        {entity.key === "pegawai" && <EmployeeIdentityFields
+          values={Object.fromEntries(EMPLOYEE_IDENTITY_KEYS.map((key, index) => [key, employeeIdentity[index]]))}
+          onChange={(key, value) => setValue(key, value, { shouldDirty: true, shouldValidate: true })}
+          errors={Object.fromEntries(EMPLOYEE_IDENTITY_KEYS.map(key => [key, errors[key]?.message as string | undefined]))}
+          disabled={saving || isSubmitting}
+        />}
         <div className={sections.length?"valida-form-section-body space-y-4":"space-y-4"}>
         <div data-form-section="parameters" hidden={!!sections.length && formSection!=="parameters"}>
         {entity.key === "riwayat-kalibrasi" && (
@@ -659,6 +673,7 @@ export function RecordForm({
             </div>
           )}
           {formFields.map((field) => {
+            if (entity.key === "pegawai" && EMPLOYEE_IDENTITY_KEYS.some(key => key === field.key)) return null;
             if(sections.length && certificateFieldSection(entity.key,field.key)!==section.id)return null;
             if (entity.key === "riwayat-kalibrasi" && ["calibration_date", "calculation_base", "reported_due_date", "date_basis", "date_source", "resolution_note"].includes(field.key)) return null;
             if (["kalibrasi-alat", "riwayat-kalibrasi"].includes(entity.key) && ["interval_label", "initial_interval_label"].includes(field.key)) return null;

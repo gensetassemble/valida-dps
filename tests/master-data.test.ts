@@ -25,7 +25,7 @@ describe("Strict master-data payloads", () => {
       full_name: "[CONTOH] Pegawai",
       npp: "000001",
       position: "",
-      employment_category: "",
+      employment_category: "PT",
       organization_unit: "",
       verification_status: "pending",
       verification_note: "",

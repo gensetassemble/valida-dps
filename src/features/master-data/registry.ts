@@ -274,7 +274,7 @@ export const ENTITIES: Record<string, EntityConfig> = {
     readRoles: ALL_ROLES,
     writeRoles: ["admin", "hrga"],
     description:
-      "Identitas organisasi terpisah dari akun login. Entri direktori tidak memberikan akses aplikasi.",
+      "Kelola identitas, kategori, jabatan, dan unit pegawai dalam satu tempat.",
     fields: [
       text("full_name", "Nama lengkap", true, 160),
       {
@@ -286,6 +286,7 @@ export const ENTITIES: Record<string, EntityConfig> = {
         key: "employment_category",
         label: "Kategori kepegawaian",
         kind: "select",
+        required: true,
         options: [
           { value: "", label: "Belum dikonfirmasi" },
           { value: "PT", label: "PT" },

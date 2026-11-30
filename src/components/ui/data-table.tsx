@@ -684,8 +684,8 @@ export function DataTable({
         title={`Detail ${entity.singular.toLowerCase()}`}
         footer={viewing && <>
           {writable(viewing) && <>
-            <Button variant="outline" disabled={protectedRecord(viewing)} onClick={() => { setEditing(viewing); setViewing(null); }}><Pencil/>Ubah data</Button>
-            {entity.key === "pegawai" && canManageDirectory && <DirectoryActionsDialog row={viewing} branch={branch}/>}
+            {!(entity.key === "pegawai" && canManageDirectory) && <Button variant="outline" disabled={protectedRecord(viewing)} onClick={() => { setEditing(viewing); setViewing(null); }}><Pencil/>Ubah data</Button>}
+            {entity.key === "pegawai" && canManageDirectory && <DirectoryActionsDialog row={viewing} branch={branch} onSaved={() => setViewing(null)}/>}
             {entity.key === "pegawai" ? <EmployeeStatusDialog branch={branch} employee={String(viewing[entity.idKey])} version={Number(viewing.employment_status_version)} name={String(viewing[entity.labelKey])} status={String(viewing.employment_status)}/> :
               typeof viewing.is_active === "boolean" && <Button variant="outline" disabled={protectedRecord(viewing)} onClick={() => beginChange([String(viewing[entity.idKey])], !viewing.is_active)}><Power/>{viewing.is_active ? "Nonaktifkan" : "Aktifkan"}</Button>}
           </>}

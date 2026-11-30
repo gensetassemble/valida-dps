@@ -12,7 +12,7 @@ describe("HRGA employee lifecycle", () => {
     expect(employeeStatusSchema.safeParse({ ...decision, status: "active", reason: "reactivated" }).success).toBe(true);
   });
   it("rejects lifecycle changes through the generic identity form", () => {
-    const identity = { full_name: "[CONTOH] Personil", npp: "00001", position: "", employment_category: "", organization_unit: "", verification_status: "pending", verification_note: "" };
+    const identity = { full_name: "[CONTOH] Personil", npp: "00001", position: "", employment_category: "PT", organization_unit: "", verification_status: "pending", verification_note: "" };
     expect(recordSchema(ENTITIES.pegawai, true).safeParse(identity).success).toBe(true);
     expect(recordSchema(ENTITIES.pegawai, true).safeParse({ ...identity, employment_status: "inactive" }).success).toBe(false);
     expect(recordSchema(ENTITIES.pegawai, true).safeParse({ ...identity, is_active: false }).success).toBe(false);
