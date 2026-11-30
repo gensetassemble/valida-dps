@@ -5,8 +5,6 @@ import { PageHeader } from "@/components/ui/page-header";
 import { importPageContext } from "@/features/imports/server";
 import { ImportUpload } from "@/features/imports/forms";
 import { DOMAIN_LABELS, type ImportDomain } from "@/features/imports/normalize";
-import { DemographicImportButton } from "@/features/demographics/import-button";
-import { canManageEmployeeDirectory } from "@/lib/auth/permissions";
 export default async function Page({
   searchParams,
 }: {
@@ -26,7 +24,6 @@ export default async function Page({
       <PageHeader
         title="Impor Data"
         description="Unggah file, periksa perubahan, lalu terapkan pembaruan setelah datanya sesuai."
-        actions={canManageEmployeeDirectory(c.scopes,c.branch)?<DemographicImportButton branch={c.branch}/>:undefined}
       />
       <div className="grid gap-5 xl:grid-cols-2">
         <Card className="p-5">

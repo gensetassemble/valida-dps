@@ -1,1 +1,1 @@
-export const APPLICATION_RELEASE = "2026.11.30-demographic-import.1";
+export const APPLICATION_RELEASE = "2026.11.30-manual-employee-updates.1";
