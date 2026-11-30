@@ -12,6 +12,7 @@ const names: Record<string, string> = {
   "koordinator-operasional": "Koordinator Operasional",
   "penetapan-koordinator": "Penetapan Koordinator",
   notifikasi: "Notifikasi",
+  panduan: "Panduan Penggunaan",
   "jenis-sertifikat": "Jenis Sertifikat",
   layanan: "Jenis Layanan",
   pelanggan: "Pelanggan",

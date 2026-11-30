@@ -7,6 +7,7 @@ import { Dialog } from "radix-ui";
 import {
   Archive,
   Bell,
+  BookOpen,
   LayoutDashboard,
   FileCheck2,
   Workflow,
@@ -60,6 +61,12 @@ const groups: { label: string; items: Item[] }[] = [
         label: "Notifikasi",
         href: "/notifikasi",
         icon: Bell,
+        roles: ALL_ROLES,
+      },
+      {
+        label: "Panduan Penggunaan",
+        href: "/panduan",
+        icon: BookOpen,
         roles: ALL_ROLES,
       },
     ],
