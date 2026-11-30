@@ -11,6 +11,8 @@ import {
 import { EmployeeStatusPanel } from "@/features/workflows/employee-status-panel";
 import { DirectoryActionsDialog } from "./directory-actions-dialog";
 import { CurrentExportLink } from "@/features/operations/current-export-link";
+import { DemographicImportButton } from "@/features/demographics/import-button";
+import { DemographicPanel } from "@/features/demographics/panel";
 import { getEntity } from "./registry";
 import {
   entityContext,
@@ -119,7 +121,7 @@ export async function MasterPage({
         description={entity.description}
         eyebrow={`Data cabang ${branch}`}
         actions={key === "pegawai" && canManageEmployeeDirectory(context.scopes, branch)
-          ? <CurrentExportLink entity="pegawai" branch={branch} /> : undefined}
+          ? <div className="flex flex-wrap gap-2"><DemographicImportButton branch={branch}/><CurrentExportLink entity="pegawai" branch={branch} /></div> : undefined}
       />
       {key === "pegawai" && canReadArchive && (
         <div className="mt-4 flex gap-2 text-sm">
@@ -228,6 +230,7 @@ export async function DetailPage({
           </div>
         ))}
       </Card>
+      {key === "pegawai" && canManageDirectory && <DemographicPanel branch={branch} employee={id}/>}
       {key === "pegawai" &&
         hasPermission(scopes, branch, ["admin", "hrga", "qshe"]) && (
           <EmployeeStatusPanel

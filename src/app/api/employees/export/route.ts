@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { entityContext, listRecords, type DataRow } from "@/features/master-data/server";
+import { entityContext, listRecords, masterClient, type DataRow } from "@/features/master-data/server";
+import { employeeDemographicData } from "@/features/demographics/data";
 import { canManageEmployeeDirectory } from "@/lib/auth/permissions";
 import { employeeDemographicsXlsx, employeeExportFilters } from "@/features/master-data/employee-export";
 import { todayWita } from "@/lib/domain/validity";
@@ -21,7 +22,8 @@ export async function GET(request: NextRequest) {
       if (!data.rows.length || page === 10) throw Error("Incomplete export");
     }
     const today = todayWita();
-    const bytes = await readableXlsx(await employeeDemographicsXlsx(rows, context.branch, today, params));
+    const demographic = await employeeDemographicData(await masterClient(),context.branch,rows);
+    const bytes = await readableXlsx(await employeeDemographicsXlsx(rows, context.branch, today, params, demographic));
     return new NextResponse(new Uint8Array(bytes), { headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       "Content-Disposition": `attachment; filename="Demografi Pegawai ${context.branch.replace(/[^a-z0-9_-]/gi, "")}-${today}.xlsx"`,
