@@ -25,7 +25,7 @@ describe("application access requires an assigned active role", () => {
   beforeEach(() => {
     grants = [];
     mocks.mode.mockReturnValue(undefined);
-    mocks.rpc.mockResolvedValue({data:false,error:null});
+    mocks.rpc.mockImplementation(async (name: string) => ({ data: name === "valida_session_status" ? {active:true,session_id:"10000000-0000-4000-8000-000000000001",expires_at:"2026-12-04T02:00:00Z",server_time:"2026-12-04T00:00:00Z"} : false,error:null}));
     mocks.secondFactor.mockResolvedValue(true);
     mocks.getUser.mockResolvedValue({
       data: { user: { id: "qa-user" } },
@@ -94,12 +94,20 @@ describe("application access requires an assigned active role", () => {
     expect((await requireActiveUser()).scopes[0].role_code).toBe("super_admin");
   });
   it("redirects a temporary-password account before reading business profile data",async()=>{
-    mocks.rpc.mockResolvedValue({data:true,error:null});mocks.from.mockClear();
+    const original=mocks.rpc.getMockImplementation()!;
+    mocks.rpc.mockImplementation((name:string)=>name==="initial_password_change_required"?Promise.resolve({data:true,error:null}):original(name));mocks.from.mockClear();
     await expect(requireActiveUser()).rejects.toThrow("REDIRECT:/initial-password");
     expect(mocks.from).not.toHaveBeenCalled();
   });
   it("fails closed if the initial-password state cannot be checked",async()=>{
-    mocks.rpc.mockResolvedValue({data:null,error:{message:"unavailable"}});
+    const original=mocks.rpc.getMockImplementation()!;
+    mocks.rpc.mockImplementation((name:string)=>name==="initial_password_change_required"?Promise.resolve({data:null,error:{message:"unavailable"}}):original(name));
     await expect(requireActiveUser()).rejects.toThrow("Status password awal belum dapat diperiksa");
+  });
+  it("rejects an idle session before any business data is read",async()=>{
+    mocks.rpc.mockResolvedValue({data:{active:false},error:null});mocks.from.mockClear();
+    await expect(requireActiveUser()).rejects.toThrow("REDIRECT:/auth/idle");
+    expect(mocks.from).not.toHaveBeenCalled();
+    expect(mocks.rpc).toHaveBeenCalledWith("valida_session_status",{touch_activity:false});
   });
 });

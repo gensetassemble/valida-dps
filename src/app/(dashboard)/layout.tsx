@@ -2,6 +2,7 @@ import { AppShell } from "@/components/app-shell/app-shell";
 import { requireActiveUser } from "@/lib/auth/guards";
 import { masterClient } from "@/features/master-data/server";
 import { SimulationControls } from "@/components/shared/simulation-controls";
+import { IdleSessionMonitor } from "@/components/shared/idle-session-monitor";
 export default async function DashboardLayout({
   children,
   modal,
@@ -9,7 +10,7 @@ export default async function DashboardLayout({
   children: React.ReactNode;
   modal: React.ReactNode;
 }) {
-  const { user, profile, scopes, branches, isSimulation,canSimulate } = await requireActiveUser();
+  const { user, profile, scopes, branches, isSimulation,canSimulate, idleSession } = await requireActiveUser();
   const { count, error } = await (
     await masterClient()
   )
@@ -31,6 +32,7 @@ export default async function DashboardLayout({
         unreadCount: count || 0,
       }}
     >
+      <IdleSessionMonitor initialSession={idleSession}/>
       {children}
       {modal}
       {canSimulate && <SimulationControls active={isSimulation}/>}

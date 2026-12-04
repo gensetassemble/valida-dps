@@ -1,6 +1,8 @@
 begin;
+\ir fixtures/auth-session.inc
+
 -- Positive privileged fixtures represent a completed MFA verification.
-select set_config('request.jwt.claims','{"aal":"aal2"}',true);
+select pg_temp.set_session_claims('{"aal":"aal2"}',true);
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
 select plan(1);
@@ -16,7 +18,7 @@ insert into public.marketing_contacts(id,branch_code,full_name) values('ec100000
 insert into public.clients(id,branch_code,name,is_example,marketing_contact_id) values('ec200000-0000-4000-8000-000000000001','DPS','[CONTOH] Search Customer',true,'ec100000-0000-4000-8000-000000000001');
 insert into public.client_certificates(id,branch_code,client_id,certificate_type_id,certificate_number,object_type,expiry_date,previous_order_value,is_example)
 select 'ec300000-0000-4000-8000-000000000001','DPS','ec200000-0000-4000-8000-000000000001',id,'[CONTOH] SEARCH-20261029','[CONTOH] Crane Search Fixture',(now() at time zone 'Asia/Makassar')::date+10,123456789.25,true from public.certificate_types where branch_code='DPS' and code='CONTOH_KLIEN';
-select set_config('request.jwt.claim.sub','ec900000-0000-4000-8000-000000000001',true);
+select pg_temp.set_session_actor('ec900000-0000-4000-8000-000000000001',true);
 set local role authenticated;
 select pg_temp.assert_true((public.pipeline_search_totals('DPS','SEARCH-20261029',true)->'uncontacted'->>'count')::integer=1,'certificate search filters counts');
 select pg_temp.assert_true((public.pipeline_search_totals('DPS','AM Search Fixture',true)->'uncontacted'->>'amount')::numeric=123456789.25,'AM search filters exact money total');

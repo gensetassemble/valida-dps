@@ -1,7 +1,9 @@
 -- Synthetic identities and records exist only inside this rolled-back transaction.
 begin;
+\ir fixtures/auth-session.inc
+
 -- Positive privileged fixtures represent a completed MFA verification.
-select set_config('request.jwt.claims','{"aal":"aal2"}',true);
+select pg_temp.set_session_claims('{"aal":"aal2"}',true);
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
 select plan(1);
@@ -57,7 +59,7 @@ insert into public.calibrations(equipment_id) values('70000000-0000-4000-8000-00
 insert into storage.objects(bucket_id,name) values('certificate-documents','phase02-metadata-only.pdf');
 
 set local role authenticated;
-select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',true);
+select pg_temp.set_session_actor('20000000-0000-4000-8000-000000000001',true);
 create temporary table checks(k text primary key,v text);
 insert into checks values('batch',public.stage_import('DPS','employees','CONTOH.csv',repeat('a',64),100,
  '[{"sheet":"Data","row":2,"raw":{"NRK":"09876","NAMA":"[CONTOH] Impor"},"normalized":{"npp":"09876","full_name":"[CONTOH] Impor","employment_category":"PT","organization_unit":"DPS"},"issues":[],"status":"ready"}]','[CONTOH] Suite transaksi, bukan sumber perusahaan.')::text);
@@ -75,18 +77,18 @@ do $$ begin
  begin update public.import_rows set decision='approved';raise exception 'FAIL: direct staging update';exception when insufficient_privilege then null;end;
  begin update public.renewal_opportunities set stage='po_received';raise exception 'FAIL: direct kanban bypass';exception when insufficient_privilege then null;end;
 end $$;
-select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000008',true);
+select pg_temp.set_session_actor('20000000-0000-4000-8000-000000000008',true);
 select pg_temp.assert_true((select count(*)=0 from public.import_rows),'inspector cannot read private staging');
 do $$ begin
  begin perform public.commit_import((select v::uuid from checks where k='batch'));raise exception 'FAIL: inspector import';exception when insufficient_privilege then null;end;
 end $$;
-select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000004',true);
+select pg_temp.set_session_actor('20000000-0000-4000-8000-000000000004',true);
 select pg_temp.assert_true((select count(*)=0 from public.import_batches),'HRGA is not an import administrator');
 do $$ begin
  begin perform public.stage_import('DPS','employees','x.csv',repeat('b',64),10,'[]','test');raise exception 'FAIL: HRGA staging';exception when insufficient_privilege then null;end;
 end $$;
 
-select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',true);
+select pg_temp.set_session_actor('20000000-0000-4000-8000-000000000001',true);
 -- A conflicting approved batch rolls back ALL its canonical mutations.
 insert into checks values('conflict',public.stage_import('DPS','employees','CONTOH-CONFLICT.csv',repeat('c',64),100,
  '[{"sheet":"Data","row":2,"raw":{},"normalized":{"npp":"09877","full_name":"[CONTOH] Must Roll Back","employment_category":"PT"},"issues":[],"status":"ready"},{"sheet":"Data","row":3,"raw":{},"normalized":{"npp":"09876","full_name":"[CONTOH] Different Identity","employment_category":"PT"},"issues":[],"status":"conflict"}]','[CONTOH] Atomicity')::text);
@@ -138,17 +140,17 @@ do $$ begin
  begin perform pg_temp.followup('60000000-0000-4000-8000-000000000001','offered','[CONTOH] Tidak ada PDF',null);raise exception 'FAIL: no quotation PDF';exception when raise_exception then if sqlerrm not like 'PDF penawaran%' then raise;end if;end;
  begin update public.client_certificates set previous_certificate_id=id where id='60000000-0000-4000-8000-000000000001';raise exception 'FAIL: self history';exception when check_violation then null;end;
 end $$;
-select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000009',true);
+select pg_temp.set_session_actor('20000000-0000-4000-8000-000000000009',true);
 do $$ begin begin insert into public.personnel_correction_requests(certificate_id,branch_code,message) select id,'DPS','[CONTOH] Head may not mutate.' from public.personnel_certificates where employee_id='30000000-0000-4000-8000-000000000008' limit 1;raise exception 'FAIL: head correction write';exception when insufficient_privilege then null;end;end $$;
 do $$ begin
  begin perform pg_temp.followup('60000000-0000-4000-8000-000000000001','deferred','[CONTOH] Head writes',null);raise exception 'FAIL: head kanban mutation';exception when insufficient_privilege then null;end;
 end $$;
-select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000002',true);
+select pg_temp.set_session_actor('20000000-0000-4000-8000-000000000002',true);
 select pg_temp.assert_true((select count(*)=1 from public.client_certificate_records),'read models preserve AM branch scope');
 select pg_temp.assert_true((select count(*)=0 from public.import_rows),'AM cannot read staging');
 select pg_temp.assert_true(not has_table_privilege(current_user,'public.operational_documents','DELETE'),'document metadata cannot be deleted by app');
 
-select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',true);
+select pg_temp.set_session_actor('20000000-0000-4000-8000-000000000001',true);
 do $$ begin
  begin update public.client_certificates set is_example=true where id='60000000-0000-4000-8000-000000000001';raise exception 'FAIL: example flag spoofing';exception when insufficient_privilege then null;end;
  begin insert into public.personnel_certificates(employee_id,certificate_type_id,source_import_row_id) select '30000000-0000-4000-8000-000000000008',id,(select v::uuid from checks where k='row') from public.certificate_types where code='CONTOH_PERSONEL';raise exception 'FAIL: source provenance spoofing';exception when insufficient_privilege then null;end;
@@ -179,11 +181,11 @@ select pg_temp.assert_true((select stage='po_received' from public.renewal_oppor
 select pg_temp.assert_true((select count(*)=1 from public.renewal_communications where kind='log' and certificate_id='60000000-0000-4000-8000-000000000001'),'separate log is persisted');
 select pg_temp.assert_true(not has_table_privilege(current_user,'public.renewal_communications','UPDATE') and not has_table_privilege(current_user,'public.renewal_communications','DELETE'),'logs are immutable for callers');
 
-select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000003',true);
+select pg_temp.set_session_actor('20000000-0000-4000-8000-000000000003',true);
 select pg_temp.assert_true((select count(*)=4 from public.renewal_communications where certificate_id='60000000-0000-4000-8000-000000000001'),'other DPS AM can read shared follow-up logs');
 select pg_temp.assert_true((select count(*)=2 from public.operational_documents where record_id='60000000-0000-4000-8000-000000000001'),'other DPS AM can read certificate evidence metadata');
 select pg_temp.assert_true((select count(*)=2 from storage.objects where name like 'DPS/client/60000000-0000-4000-8000-000000000001/%'),'other DPS AM can access shared certificate evidence');
-select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000008',true);
+select pg_temp.set_session_actor('20000000-0000-4000-8000-000000000008',true);
 insert into public.personnel_correction_requests(certificate_id,branch_code,message)
  select id,'DPS','[CONTOH] Inspector may propose own correction.' from public.personnel_certificates where employee_id='30000000-0000-4000-8000-000000000008' limit 1;
 select pg_temp.assert_true((select count(*)=1 from public.personnel_correction_requests where created_by=auth.uid()),'inspector proposes correction without changing official certificate');

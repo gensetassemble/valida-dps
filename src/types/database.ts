@@ -5015,6 +5015,14 @@ export type Database = {
       };
     };
     Functions: {
+      valida_session_status: {
+        Args: { touch_activity?: boolean };
+        Returns: Json;
+      };
+      end_valida_session: {
+        Args: Record<PropertyKey, never>;
+        Returns: undefined;
+      };
       manage_email_delivery: {
         Args: { b: string; job: string; operation: string; reason: string };
         Returns: undefined;

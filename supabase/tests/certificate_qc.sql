@@ -1,4 +1,6 @@
 begin;
+\ir fixtures/auth-session.inc
+
 create function pg_temp.qc_assert(ok boolean,label text) returns void language plpgsql as $$begin if ok is distinct from true then raise exception 'QC: %',label;end if;end $$;
 create function pg_temp.qc_denied(q text,code text default '42501') returns void language plpgsql as $$begin
  begin execute q;exception when others then if sqlstate=code then return;end if;raise;end;raise exception 'QC expected rejection: %',q;end $$;
@@ -23,8 +25,8 @@ insert into public.personnel_certificates(id,branch_code,employee_id,certificate
 values('db170000-0000-4000-8000-000000000001','QCQA','db120000-0000-4000-8000-000000000004','db160000-0000-4000-8000-000000000001','[UJI] QC Competency','2026-01-01','2027-01-01');
 create temp table qc_ids(domain text primary key,id uuid);
 grant all on qc_ids to authenticated;
-select set_config('request.jwt.claims','{"aal":"aal2"}',true);
-select set_config('request.jwt.claim.sub','db110000-0000-4000-8000-000000000001',true);
+select pg_temp.set_session_claims('{"aal":"aal2"}',true);
+select pg_temp.set_session_actor('db110000-0000-4000-8000-000000000001',true);
 set local role authenticated;
 insert into qc_ids values('calibration',public.submit_certificate_qc('QCQA','calibration','db150000-0000-4000-8000-000000000001',null,'open','Nomor seri perlu diperiksa','Salah serial',0,'db180000-0000-4000-8000-000000000001'));
 insert into qc_ids values('personnel',public.submit_certificate_qc('QCQA','personnel','db170000-0000-4000-8000-000000000001',null,'open','Alamat penerbit berbeda','Periksa alamat',0,'db180000-0000-4000-8000-000000000002'));
@@ -32,7 +34,7 @@ select pg_temp.qc_assert(public.submit_certificate_qc('QCQA','calibration','db15
 select pg_temp.qc_assert((select count(*)=2 from public.certificate_qc_threads where branch_code='QCQA'),'no duplicate findings');
 select pg_temp.qc_denied($q$insert into public.certificate_qc_threads(branch_code,title,created_by,request_key,personnel_certificate_id) values('QCQA','Bypass',auth.uid(),gen_random_uuid(),'db170000-0000-4000-8000-000000000001')$q$);
 select pg_temp.qc_denied($q$select public.submit_certificate_qc('QCQB','personnel','db170000-0000-4000-8000-000000000001',null,'open','Wrong branch','Wrong',0,gen_random_uuid())$q$);
-select set_config('request.jwt.claim.sub','db110000-0000-4000-8000-000000000003',true);
+select pg_temp.set_session_actor('db110000-0000-4000-8000-000000000003',true);
 select pg_temp.qc_assert((select count(*)=1 from public.notification_user_feed where branch_code='QCQA' and category='qc' and target_href like '%#qc-%'),'PTK gets only equipment notification with deep link');
 select public.submit_certificate_qc('QCQA','calibration','db150000-0000-4000-8000-000000000001',(select id from qc_ids where domain='calibration'),'reply','Sudah diminta revisi','',1,'db180000-0000-4000-8000-000000000003');
 select pg_temp.qc_assert((select status='in_progress' from public.certificate_qc_threads where id=(select id from qc_ids where domain='calibration')),'PTK reply updates status');
@@ -40,15 +42,15 @@ select public.submit_certificate_qc('QCQA','calibration','db150000-0000-4000-800
 select pg_temp.qc_assert((select status='awaiting_qshe' from public.certificate_qc_threads where id=(select id from qc_ids where domain='calibration')),'one-click review request');
 select pg_temp.qc_denied($q$select public.submit_certificate_qc('QCQA','calibration','db150000-0000-4000-8000-000000000001',(select id from qc_ids where domain='calibration'),'close','','',3,gen_random_uuid())$q$);
 select pg_temp.qc_denied($q$select public.submit_certificate_qc('QCQA','calibration','db150000-0000-4000-8000-000000000001',(select id from qc_ids where domain='calibration'),'reply','Stale reply','',1,gen_random_uuid())$q$,'40001');
-select set_config('request.jwt.claim.sub','db110000-0000-4000-8000-000000000002',true);
+select pg_temp.set_session_actor('db110000-0000-4000-8000-000000000002',true);
 select pg_temp.qc_assert((select count(*)=1 from public.notification_user_feed where branch_code='QCQA' and category='qc'),'HRGA gets competency finding');
 select public.submit_certificate_qc('QCQA','personnel','db170000-0000-4000-8000-000000000001',(select id from qc_ids where domain='personnel'),'reply','Sudah dihubungi','',1,'db180000-0000-4000-8000-000000000005');
 select pg_temp.qc_denied($q$select public.submit_certificate_qc('QCQA','personnel','db170000-0000-4000-8000-000000000001',(select id from qc_ids where domain='personnel'),'close','','',2,gen_random_uuid())$q$);
-select set_config('request.jwt.claim.sub','db110000-0000-4000-8000-000000000004',true);
+select pg_temp.set_session_actor('db110000-0000-4000-8000-000000000004',true);
 select pg_temp.qc_denied($q$select public.submit_certificate_qc('QCQA','personnel','db170000-0000-4000-8000-000000000001',(select id from qc_ids where domain='personnel'),'reply','Forbidden','',2,gen_random_uuid())$q$);
-select set_config('request.jwt.claim.sub','db110000-0000-4000-8000-000000000006',true);
+select pg_temp.set_session_actor('db110000-0000-4000-8000-000000000006',true);
 select pg_temp.qc_denied($q$select public.submit_certificate_qc('QCQA','personnel','db170000-0000-4000-8000-000000000001',(select id from qc_ids where domain='personnel'),'close','','',2,gen_random_uuid())$q$);
-select set_config('request.jwt.claim.sub','db110000-0000-4000-8000-000000000001',true);
+select pg_temp.set_session_actor('db110000-0000-4000-8000-000000000001',true);
 select pg_temp.qc_assert(exists(select 1 from public.notification_user_feed where category='qc' and current_status='qc_awaiting_qshe'),'QSHE gets review status');
 select public.submit_certificate_qc('QCQA','calibration','db150000-0000-4000-8000-000000000001',(select id from qc_ids where domain='calibration'),'close','','',3,'db180000-0000-4000-8000-000000000006');
 select pg_temp.qc_assert((select status='closed' from public.certificate_qc_threads where id=(select id from qc_ids where domain='calibration')),'close without mandatory note');
@@ -61,13 +63,13 @@ do $$ declare changed integer;begin
  update public.user_notifications set read_at=now() where branch_code='QCQA';
  perform pg_temp.qc_assert((select status='open' from public.certificate_qc_threads where id=(select id from qc_ids where domain='calibration')),'read does not close finding');
 end $$;
-select set_config('request.jwt.claim.sub','db110000-0000-4000-8000-000000000005',true);
+select pg_temp.set_session_actor('db110000-0000-4000-8000-000000000005',true);
 select public.submit_certificate_qc('QCQA','calibration','db150000-0000-4000-8000-000000000001',(select id from qc_ids where domain='calibration'),'reply','Mohon cek nomor seri sekali lagi','',5,'db180000-0000-4000-8000-000000000008');
 select pg_temp.qc_assert((select status='open' from public.certificate_qc_threads where id=(select id from qc_ids where domain='calibration')),'Super Admin replies as reviewer');
-select set_config('request.jwt.claim.sub','db110000-0000-4000-8000-000000000003',true);
+select pg_temp.set_session_actor('db110000-0000-4000-8000-000000000003',true);
 select pg_temp.qc_assert(exists(select 1 from public.notification_user_feed where category='qc' and title like 'Balasan catatan QC:%'),'PTK receives Super Admin reviewer reply');
 -- Batch submission uses the same permissions and preserves per-point lifecycle.
-select set_config('request.jwt.claim.sub','db110000-0000-4000-8000-000000000001',true);
+select pg_temp.set_session_actor('db110000-0000-4000-8000-000000000001',true);
 do $$ declare payload jsonb; ids uuid[]; retry uuid[]; baseline integer; begin
  payload:='[{"requestId":"db190000-0000-4000-8000-000000000001","title":"[UJI] Batch serial","body":"Periksa nomor seri"},{"requestId":"db190000-0000-4000-8000-000000000002","title":"[UJI] Batch alamat","body":"Periksa alamat lokasi"}]';
  ids:=public.submit_certificate_qc_batch('QCQA','personnel','db170000-0000-4000-8000-000000000001',payload);
@@ -84,11 +86,11 @@ do $$ declare payload jsonb; ids uuid[]; retry uuid[]; baseline integer; begin
  perform pg_temp.qc_assert((select status='closed' from public.certificate_qc_threads where id=ids[1]) and (select status='open' from public.certificate_qc_threads where id=ids[2]),'batch findings close independently');
 end $$;
 select pg_temp.qc_denied($q$select public.submit_certificate_qc_batch('QCQB','personnel','db170000-0000-4000-8000-000000000001','[{"requestId":"db190000-0000-4000-8000-000000000006","title":"Wrong branch","body":"Must deny"}]')$q$);
-select set_config('request.jwt.claim.sub','db110000-0000-4000-8000-000000000002',true);
+select pg_temp.set_session_actor('db110000-0000-4000-8000-000000000002',true);
 select pg_temp.qc_denied($q$select public.submit_certificate_qc_batch('QCQA','personnel','db170000-0000-4000-8000-000000000001','[{"requestId":"db190000-0000-4000-8000-000000000007","title":"HRGA cannot open","body":"Must deny"}]')$q$);
-select set_config('request.jwt.claim.sub','db110000-0000-4000-8000-000000000003',true);
+select pg_temp.set_session_actor('db110000-0000-4000-8000-000000000003',true);
 select pg_temp.qc_denied($q$select public.submit_certificate_qc_batch('QCQA','calibration','db150000-0000-4000-8000-000000000001','[{"requestId":"db190000-0000-4000-8000-000000000008","title":"PTK cannot open","body":"Must deny"}]')$q$);
-select set_config('request.jwt.claim.sub','db110000-0000-4000-8000-000000000005',true);
+select pg_temp.set_session_actor('db110000-0000-4000-8000-000000000005',true);
 select pg_temp.qc_assert(cardinality(public.submit_certificate_qc_batch('QCQA','calibration','db150000-0000-4000-8000-000000000001','[{"requestId":"db190000-0000-4000-8000-000000000009","title":"Super Admin calibration finding","body":"Allowed reviewer"}]'))=1,'Super Admin can submit calibration batch');
 reset role;
 select pg_temp.qc_assert((select certificate_number='QC-CAL-1' and issue_date='2026-01-01' and due_date='2027-01-01' from public.calibrations where id='db150000-0000-4000-8000-000000000001'),'QC leaves certificate data intact');

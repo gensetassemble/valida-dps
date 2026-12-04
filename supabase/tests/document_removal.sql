@@ -1,4 +1,6 @@
 begin;
+\ir fixtures/auth-session.inc
+
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
 select plan(1);
@@ -27,8 +29,8 @@ insert into public.employee_portfolio_assignments(employee_id,portfolio_id,branc
  values('cf120000-0000-4000-8000-000000000005','cf171000-0000-4000-8000-000000000001','DOCQ','equipment_responsible','2020-01-01','verified',true);
 insert into public.equipment(id,branch_code,portfolio_id,name) values('cf170000-0000-4000-8000-000000000001','DOCQ','cf171000-0000-4000-8000-000000000001','[UJI] Equipment');
 insert into public.calibrations(id,branch_code,equipment_id) values('cf180000-0000-4000-8000-000000000001','DOCQ','cf170000-0000-4000-8000-000000000001');
-select set_config('request.jwt.claims','{"aal":"aal2"}',true);
-select set_config('request.jwt.claim.sub','cf110000-0000-4000-8000-000000000004',true);
+select pg_temp.set_session_claims('{"aal":"aal2"}',true);
+select pg_temp.set_session_actor('cf110000-0000-4000-8000-000000000004',true);
 insert into public.operational_documents(id,branch_code,domain,record_id,kind,object_path,original_name,file_bytes,created_by)
  select ('cf190000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid,'DOCQ','personnel','cf140000-0000-4000-8000-000000000001','certificate',
  'DOCQ/personnel/cf140000-0000-4000-8000-000000000001/cf190000-0000-4000-8000-'||lpad(i::text,12,'0')||'.pdf','[UJI] Duplicate.pdf',20,'cf110000-0000-4000-8000-000000000004' from generate_series(1,2)i;
@@ -40,14 +42,14 @@ insert into public.renewal_communications(certificate_id,client_id,branch_code,k
 -- Storage metadata fixture only: no real PDF or external storage write is made.
 insert into storage.objects(bucket_id,name) values('certificate-documents','DOCQ/personnel/cf140000-0000-4000-8000-000000000001/cf190000-0000-4000-8000-000000000001.pdf');
 set local role authenticated;
-select set_config('request.jwt.claim.sub','cf110000-0000-4000-8000-000000000002',true);
+select pg_temp.set_session_actor('cf110000-0000-4000-8000-000000000002',true);
 select pg_temp.denied_document($q$select public.remove_operational_document('cf190000-0000-4000-8000-000000000001','DOCQ','personnel','cf140000-0000-4000-8000-000000000001')$q$,'42501');
-select set_config('request.jwt.claim.sub','cf110000-0000-4000-8000-000000000003',true);
+select pg_temp.set_session_actor('cf110000-0000-4000-8000-000000000003',true);
 select pg_temp.denied_document($q$select public.remove_operational_document('cf190000-0000-4000-8000-000000000001','DOCQ','personnel','cf140000-0000-4000-8000-000000000001')$q$,'42501');
-select set_config('request.jwt.claim.sub','cf110000-0000-4000-8000-000000000004',true);
-select set_config('request.jwt.claims','{"aal":"aal1"}',true);
+select pg_temp.set_session_actor('cf110000-0000-4000-8000-000000000004',true);
+select pg_temp.set_session_claims('{"aal":"aal1"}',true);
 select pg_temp.denied_document($q$select public.remove_operational_document('cf190000-0000-4000-8000-000000000003','DOCQ','client','cf160000-0000-4000-8000-000000000001')$q$,'23503');
-select set_config('request.jwt.claim.sub','cf110000-0000-4000-8000-000000000001',true);
+select pg_temp.set_session_actor('cf110000-0000-4000-8000-000000000001',true);
 select pg_temp.check_document((public.remove_operational_document('cf190000-0000-4000-8000-000000000001','DOCQ','personnel','cf140000-0000-4000-8000-000000000001')->>'cleanup_pending')::boolean,'HRGA can detach upload');
 select pg_temp.check_document(not exists(select 1 from public.operational_documents where id='cf190000-0000-4000-8000-000000000001'),'removed document is not readable');
 select pg_temp.check_document(exists(select 1 from public.operational_documents where id='cf190000-0000-4000-8000-000000000002'),'same-named sibling is retained');
@@ -58,9 +60,9 @@ select public.remove_operational_document('cf190000-0000-4000-8000-000000000002'
 select public.finish_document_cleanup('cf190000-0000-4000-8000-000000000002');
 select pg_temp.check_document(not (public.remove_operational_document('cf190000-0000-4000-8000-000000000002','DOCQ','personnel','cf140000-0000-4000-8000-000000000001')->>'cleanup_pending')::boolean,'completed retry is idempotent');
 select pg_temp.check_document((select certificate_number='UJI-UNCHANGED' and issue_date='2025-01-01' and expiry_date='2027-01-01' from public.personnel_certificates where id='cf140000-0000-4000-8000-000000000001'),'certificate number and dates unchanged');
-select set_config('request.jwt.claim.sub','cf110000-0000-4000-8000-000000000002',true);
+select pg_temp.set_session_actor('cf110000-0000-4000-8000-000000000002',true);
 select pg_temp.check_document(not private.document_cleanup_scope('DOCQ/personnel/cf140000-0000-4000-8000-000000000001/cf190000-0000-4000-8000-000000000001.pdf'),'reader cannot recover removed blob');
-select set_config('request.jwt.claim.sub','cf110000-0000-4000-8000-000000000005',true);
+select pg_temp.set_session_actor('cf110000-0000-4000-8000-000000000005',true);
 select public.remove_operational_document('cf190000-0000-4000-8000-000000000004','DOCQ','calibration','cf180000-0000-4000-8000-000000000001');
 reset role;
 select pg_temp.check_document((select count(*)=2 from public.audit_logs where table_name='operational_documents' and action='DELETE' and record_id in ('cf190000-0000-4000-8000-000000000001','cf190000-0000-4000-8000-000000000002')),'one audit event per deletion');

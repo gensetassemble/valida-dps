@@ -1,4 +1,6 @@
 begin;
+\ir fixtures/auth-session.inc
+
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
 select plan(1);
@@ -18,8 +20,8 @@ insert into public.user_role_assignments(profile_id,branch_code,role_code,grant_
 ('cb100000-0000-4000-8000-000000000004','DPS','tester','[CONTOH] Read only');
 insert into public.clients(id,branch_code,name) values('cb200000-0000-4000-8000-000000000001','DPS','[CONTOH] Unassigned client'),('cb200000-0000-4000-8000-000000000002','CMT','[CONTOH] Other branch client');
 insert into public.certificate_types(id,branch_code,code,name,category) values('cb300000-0000-4000-8000-000000000001','DPS','COMM_QA','[CONTOH] Client type','client'),('cb300000-0000-4000-8000-000000000002','CMT','COMM_QA_OTHER','[CONTOH] Other type','client');
-select set_config('request.jwt.claim.sub','cb100000-0000-4000-8000-000000000001',true);
-select set_config('request.jwt.claims','{"aal":"aal1"}',true);
+select pg_temp.set_session_actor('cb100000-0000-4000-8000-000000000001',true);
+select pg_temp.set_session_claims('{"aal":"aal1"}',true);
 set local role authenticated;
 select pg_temp.assert_commercial((select count(*)=1 from public.clients where id='cb200000-0000-4000-8000-000000000001'),'AM can select unassigned customer for certificate');
 insert into public.client_certificates(id,branch_code,client_id,certificate_type_id,certificate_number,object_type) values('cb400000-0000-4000-8000-000000000001','DPS','cb200000-0000-4000-8000-000000000001','cb300000-0000-4000-8000-000000000001','[CONTOH] CMT-01','Fixture');
@@ -30,13 +32,13 @@ select pg_temp.assert_commercial(not private.client_scope('DPS','cb200000-0000-4
 do $$begin
  begin insert into public.client_certificates(branch_code,client_id,certificate_type_id,certificate_number,object_type) values('CMT','cb200000-0000-4000-8000-000000000002','cb300000-0000-4000-8000-000000000002','[CONTOH] denied','Fixture');raise exception 'FAIL cross branch';exception when insufficient_privilege then null;end;
 end$$;
-select set_config('request.jwt.claim.sub','cb100000-0000-4000-8000-000000000002',true);
+select pg_temp.set_session_actor('cb100000-0000-4000-8000-000000000002',true);
 update public.client_certificates set object_type='PDOS updated' where id='cb400000-0000-4000-8000-000000000001';
 select pg_temp.assert_commercial((select object_type='PDOS updated' from public.client_certificate_display_records where id='cb400000-0000-4000-8000-000000000001'),'PDOS commercial head can edit');
-select set_config('request.jwt.claim.sub','cb100000-0000-4000-8000-000000000003',true);
+select pg_temp.set_session_actor('cb100000-0000-4000-8000-000000000003',true);
 update public.client_certificates set object_type='Other head denied' where id='cb400000-0000-4000-8000-000000000001';
 select pg_temp.assert_commercial((select object_type='PDOS updated' from public.client_certificate_display_records where id='cb400000-0000-4000-8000-000000000001'),'other department heads stay read only');
-select set_config('request.jwt.claim.sub','cb100000-0000-4000-8000-000000000004',true);
+select pg_temp.set_session_actor('cb100000-0000-4000-8000-000000000004',true);
 update public.client_certificates set object_type='Tester denied' where id='cb400000-0000-4000-8000-000000000001';
 select pg_temp.assert_commercial((select object_type='PDOS updated' from public.client_certificate_display_records where id='cb400000-0000-4000-8000-000000000001'),'tester stays read only');
 reset role;

@@ -1,7 +1,9 @@
 -- Synthetic identities and records exist only inside this rolled-back transaction.
 begin;
+\ir fixtures/auth-session.inc
+
 -- Positive privileged fixtures represent a completed MFA verification.
-select set_config('request.jwt.claims','{"aal":"aal2"}',true);
+select pg_temp.set_session_claims('{"aal":"aal2"}',true);
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
 select plan(1);
@@ -47,7 +49,7 @@ insert into public.calibrations(equipment_id) values('70000000-0000-4000-8000-00
 insert into storage.objects(bucket_id,name) values('certificate-documents','phase02-metadata-only.pdf');
 
 set local role authenticated;
-select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000002',true);
+select pg_temp.set_session_actor('20000000-0000-4000-8000-000000000002',true);
 select pg_temp.assert_true((select count(*)=2 from public.clients),'AM A reads all DPS clients for shared certificate management');
 select pg_temp.assert_true((select count(*)=1 from public.client_contacts),'AM A sees its contact');
 select pg_temp.assert_true((select count(*)=1 from public.client_certificates),'AM A sees its certificate');
@@ -63,7 +65,7 @@ do $$ begin
  begin insert into storage.objects(bucket_id,name) values('certificate-documents','blocked.pdf'); raise exception 'FAIL: storage upload'; exception when insufficient_privilege then null; end;
 end $$;
 select pg_temp.assert_true((select count(*)=0 from storage.objects where bucket_id='certificate-documents'),'private storage has a row but remains invisible');
-select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',true);
+select pg_temp.set_session_actor('20000000-0000-4000-8000-000000000001',true);
 select pg_temp.assert_true((select count(*)=2 from public.clients where id in ('50000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000002','50000000-0000-4000-8000-000000000003')),'Admin DPS cannot see other branch');
 select pg_temp.assert_true(exists(select 1 from public.audit_logs where branch_code='DPS') and not exists(select 1 from public.audit_logs where branch_code<>'DPS'),'Super Admin reads only its branch audit trail');
 do $$ begin
@@ -82,50 +84,50 @@ do $$ begin
  begin insert into public.client_certificates(client_id,certificate_type_id) select '50000000-0000-4000-8000-000000000001',id from public.certificate_types where code='CONTOH_PERSONEL'; raise exception 'FAIL: category mismatch'; exception when check_violation then null; end;
  begin insert into public.clients(name,branch_code) values('[CONTOH] Cross branch write','TEST'); raise exception 'FAIL: cross branch insert'; exception when insufficient_privilege then null; end;
 end $$;
-select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000002',true);
+select pg_temp.set_session_actor('20000000-0000-4000-8000-000000000002',true);
 select pg_temp.assert_true(not private.client_scope('DPS','50000000-0000-4000-8000-000000000001',true),'old AM loses customer ownership write immediately');
 select pg_temp.assert_true((select count(*)=1 from public.client_certificates),'old AM retains shared DPS certificate management');
-select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000003',true);
+select pg_temp.set_session_actor('20000000-0000-4000-8000-000000000003',true);
 select pg_temp.assert_true((select count(*)=2 from public.clients),'new AM gains both clients');
 select pg_temp.assert_true((select count(*)=1 from public.client_certificates),'new AM gains existing certificate without copying it');
 do $$ begin begin update public.client_contacts set client_id='50000000-0000-4000-8000-000000000002' where client_id='50000000-0000-4000-8000-000000000001'; raise exception 'FAIL: reparent contact'; exception when insufficient_privilege then null; end; end $$;
-select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000004',true);
+select pg_temp.set_session_actor('20000000-0000-4000-8000-000000000004',true);
 insert into public.employee_directory(full_name,employment_status) values('[CONTOH] Pegawai HRGA','unknown');
 update public.personnel_certificates set issuer='[CONTOH] Penerbit belum diverifikasi';
 select pg_temp.assert_true((select count(*)=2 from public.personnel_certificates where employee_id in ('30000000-0000-4000-8000-000000000008','30000000-0000-4000-8000-000000000012')),'HRGA controls branch personnel records');
 do $$ begin begin insert into public.employee_portfolio_assignments(employee_id,portfolio_id,assignment_type,verification_status) values('30000000-0000-4000-8000-000000000004','40000000-0000-4000-8000-000000000002','coordinator','verified'); raise exception 'FAIL: HRGA self expands monitoring scope'; exception when insufficient_privilege then null; end; end $$;
-select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000005',true);
+select pg_temp.set_session_actor('20000000-0000-4000-8000-000000000005',true);
 select pg_temp.assert_true((select count(*)=2 from public.user_role_assignments where profile_id=auth.uid()),'one account has multiple roles');
 select pg_temp.assert_true((select count(*)=1 from public.personnel_certificates),'coordinator limited to assigned portfolio');
 do $$ declare n integer; begin update public.personnel_certificates set verification_status='verified'; get diagnostics n=row_count; if n<>0 then raise exception 'FAIL: coordinator approves official competency'; end if; end $$;
-select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000006',true);
+select pg_temp.set_session_actor('20000000-0000-4000-8000-000000000006',true);
 select pg_temp.assert_true((select count(*)=2 from public.clients),'QSHE reads all branch clients');
 select pg_temp.assert_true((select count(*)=2 from public.equipment),'QSHE reads all branch assets');
-select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000007',true);
+select pg_temp.set_session_actor('20000000-0000-4000-8000-000000000007',true);
 select pg_temp.assert_true((select count(*)=1 from public.equipment),'PJ limited to assigned assets');
 update public.calibrations set laboratory='[CONTOH] Laboratorium Uji';
 select pg_temp.assert_true((select count(*)=1 from public.calibrations where laboratory='[CONTOH] Laboratorium Uji'),'PJ updates authorized calibration');
 do $$ begin begin insert into public.equipment(name,ownership,portfolio_id) values('[CONTOH] Outside scope','internal','40000000-0000-4000-8000-000000000002'); raise exception 'FAIL: asset outside portfolio'; exception when insufficient_privilege then null; end; end $$;
-select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000008',true);
+select pg_temp.set_session_actor('20000000-0000-4000-8000-000000000008',true);
 select pg_temp.assert_true((select count(*)=1 from public.personnel_certificates),'inspector sees own certificates only');
 select pg_temp.assert_true((select count(*)=2 from public.employee_portfolio_assignments),'one employee has two portfolios');
 select pg_temp.assert_true((select npp='000008' from public.employee_directory where id='30000000-0000-4000-8000-000000000008'),'NPP preserves leading zeroes');
 do $$ declare n integer; begin update public.personnel_certificates set verification_status='verified'; get diagnostics n=row_count; if n<>0 then raise exception 'FAIL: inspector approves license'; end if; end $$;
-select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000009',true);
+select pg_temp.set_session_actor('20000000-0000-4000-8000-000000000009',true);
 select pg_temp.assert_true((select count(*)=2 from public.clients where id in ('50000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000002','50000000-0000-4000-8000-000000000003')),'branch head reads branch-wide business');
 do $$ declare n integer; begin update public.clients set name='[CONTOH] Unauthorized head edit'; get diagnostics n=row_count; if n<>0 then raise exception 'FAIL: branch head writes'; end if; end $$;
-select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000010',true);
+select pg_temp.set_session_actor('20000000-0000-4000-8000-000000000010',true);
 select pg_temp.assert_true((select count(*)=0 from public.clients),'inactive identity denied');
 select pg_temp.assert_true((select count(*)=0 from public.profiles),'inactive identity cannot read profiles');
 do $$ declare n integer; begin update public.profiles set is_active=true where id=auth.uid(); get diagnostics n=row_count; if n<>0 then raise exception 'FAIL: inactive user self activation'; end if; end $$;
-select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000012',true);
+select pg_temp.set_session_actor('30000000-0000-4000-8000-000000000012',true);
 select pg_temp.assert_true(not private.actor_enabled(),'directory-only identity cannot become authenticated actor');
-select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000011',true);
+select pg_temp.set_session_actor('20000000-0000-4000-8000-000000000011',true);
 update public.branches set region='[CONTOH] Wilayah Uji' where code='TEST';
 select pg_temp.assert_true((select region='[CONTOH] Wilayah Uji' from public.branches where code='TEST'),'other branch Admin edits only its authorized branch');
-select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',true);
+select pg_temp.set_session_actor('20000000-0000-4000-8000-000000000001',true);
 update public.user_role_assignments set is_active=false,grant_reason='[CONTOH] Pencabutan uji.' where profile_id='20000000-0000-4000-8000-000000000003';
-select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000003',true);
+select pg_temp.set_session_actor('20000000-0000-4000-8000-000000000003',true);
 select pg_temp.assert_true((select count(*)=0 from public.clients),'revoked role loses access without JWT refresh');
 set local role anon;
 do $$ begin begin perform * from public.clients; raise exception 'FAIL: anonymous read'; exception when insufficient_privilege then null; end; end $$;

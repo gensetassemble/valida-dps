@@ -1,4 +1,6 @@
 begin;
+\ir fixtures/auth-session.inc
+
 create function pg_temp.access_assert(ok boolean,label text) returns void language plpgsql as $$begin if ok is distinct from true then raise exception 'New account access: %',label;end if;end $$;
 insert into public.branches(code,name) values('NEWQA','[UJI] Account access'),('NEWOT','[UJI] Other branch');
 insert into public.portfolios(id,branch_code,code,name) values
@@ -31,8 +33,8 @@ insert into public.personnel_certificates(branch_code,employee_id,certificate_ty
 insert into public.clients(id,branch_code,name,portfolio_id,account_manager_id) values
  ('da290000-0000-4000-8000-000000000001','NEWQA','[UJI] Customer A','da210000-0000-4000-8000-000000000001','da230000-0000-4000-8000-000000000006'),
  ('da290000-0000-4000-8000-000000000002','NEWQA','[UJI] Customer B','da210000-0000-4000-8000-000000000002',null);
-select set_config('request.jwt.claims','{"aal":"aal1"}',true);
-select set_config('request.jwt.claim.sub','da230000-0000-4000-8000-000000000001',true);
+select pg_temp.set_session_claims('{"aal":"aal1"}',true);
+select pg_temp.set_session_actor('da230000-0000-4000-8000-000000000001',true);
 set local role authenticated;
 select pg_temp.access_assert((select count(*)=2 from public.equipment),'new QSHE reads every own-branch tool without portfolio grants');
 select pg_temp.access_assert((select count(*)=2 from public.calibrations),'new QSHE reads all calibration events');
@@ -40,37 +42,37 @@ select pg_temp.access_assert((select count(*)=2 from public.personnel_certificat
 select pg_temp.access_assert((select count(*)=2 from public.clients),'QSHE reads all branch customers without portfolio grants');
 select pg_temp.access_assert(not private.client_scope('NEWQA','da290000-0000-4000-8000-000000000001',true),'QSHE remains read only for customers');
 select pg_temp.access_assert(not private.equipment_scope('NEWQA','da260000-0000-4000-8000-000000000001',true),'QSHE remains read only for equipment');
-select set_config('request.jwt.claim.sub','da230000-0000-4000-8000-000000000002',true);
+select pg_temp.set_session_actor('da230000-0000-4000-8000-000000000002',true);
 select pg_temp.access_assert((select count(*)=2 from public.equipment) and (select count(*)=2 from public.personnel_certificates),'a second new QSHE inherits the same visibility automatically');
-select set_config('request.jwt.claim.sub','da230000-0000-4000-8000-000000000003',true);
+select pg_temp.set_session_actor('da230000-0000-4000-8000-000000000003',true);
 select pg_temp.access_assert((select count(*)=1 from public.equipment),'coordinator appointment grants own portfolio without duplicate access assignment');
 select pg_temp.access_assert((select count(*)=1 from public.equipment_monitoring_records),'coordinator monitoring follows same scope');
 select pg_temp.access_assert((select count(*)=1 from public.calibrations),'coordinator sees own portfolio calibration events');
 select pg_temp.access_assert((select count(*)=1 from public.personnel_certificates),'coordinator sees personnel assigned to own portfolio');
 select pg_temp.access_assert(not private.equipment_scope('NEWQA','da260000-0000-4000-8000-000000000001',true),'coordinator appointment does not grant equipment mutation rights');
 select pg_temp.access_assert(not private.portfolio_scope('NEWQA','da210000-0000-4000-8000-000000000002'),'coordinator cannot cross portfolios');
-select set_config('request.jwt.claim.sub','da230000-0000-4000-8000-000000000004',true);
+select pg_temp.set_session_actor('da230000-0000-4000-8000-000000000004',true);
 select pg_temp.access_assert((select count(*)=2 from public.personnel_certificates),'new HRGA inherits full branch personnel visibility');
 select pg_temp.access_assert((select count(*)=0 from public.equipment),'HRGA does not gain equipment access');
-select set_config('request.jwt.claim.sub','da230000-0000-4000-8000-000000000005',true);
+select pg_temp.set_session_actor('da230000-0000-4000-8000-000000000005',true);
 select pg_temp.access_assert((select count(*)=1 from public.personnel_certificates),'personnel sees own certificates only');
-select set_config('request.jwt.claim.sub','da230000-0000-4000-8000-000000000006',true);
+select pg_temp.set_session_actor('da230000-0000-4000-8000-000000000006',true);
 select pg_temp.access_assert((select count(*)=2 from public.clients),'new AM reads branch customers');
 select pg_temp.access_assert(private.client_scope('NEWQA','da290000-0000-4000-8000-000000000001',true) and not private.client_scope('NEWQA','da290000-0000-4000-8000-000000000002',true),'AM edits assigned customers only');
-select set_config('request.jwt.claim.sub','da230000-0000-4000-8000-000000000007',true);
+select pg_temp.set_session_actor('da230000-0000-4000-8000-000000000007',true);
 select pg_temp.access_assert((select count(*)=1 from public.equipment),'new PTK inherits assigned portfolio visibility');
-select set_config('request.jwt.claim.sub','da230000-0000-4000-8000-000000000008',true);
+select pg_temp.set_session_actor('da230000-0000-4000-8000-000000000008',true);
 select pg_temp.access_assert((select count(*)=0 from public.equipment) and (select count(*)=0 from public.personnel_certificates),'unassigned account receives no implicit access');
 reset role;
-select set_config('request.jwt.claim.sub','',true);
+select pg_temp.set_session_actor('',true);
 update public.portfolio_coordinators set is_active=false where id='da250000-0000-4000-8000-000000000001';
-select set_config('request.jwt.claim.sub','da230000-0000-4000-8000-000000000003',true);
+select pg_temp.set_session_actor('da230000-0000-4000-8000-000000000003',true);
 set local role authenticated;
 select pg_temp.access_assert((select count(*)=0 from public.equipment),'closing the appointment immediately removes coordinator scope');
 reset role;
-select set_config('request.jwt.claim.sub','',true);
+select pg_temp.set_session_actor('',true);
 update public.user_role_assignments set is_active=false where profile_id='da230000-0000-4000-8000-000000000001';
-select set_config('request.jwt.claim.sub','da230000-0000-4000-8000-000000000001',true);
+select pg_temp.set_session_actor('da230000-0000-4000-8000-000000000001',true);
 set local role authenticated;
 select pg_temp.access_assert((select count(*)=0 from public.equipment) and (select count(*)=0 from public.clients),'revoking a role immediately removes its visibility');
 reset role;

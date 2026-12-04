@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 const mocks = vi.hoisted(() => ({
   signOut: vi.fn(),
+  rpc: vi.fn(),
   getAll: vi.fn(),
   set: vi.fn(),
   delete: vi.fn(),
@@ -16,7 +17,7 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({ getAll: mocks.getAll, set: mocks.set, delete: mocks.delete }),
 }));
 vi.mock("@/lib/supabase/server", () => ({
-  createClient: async () => ({ auth: { signOut: mocks.signOut } }),
+  createClient: async () => ({ auth: { signOut: mocks.signOut }, rpc: mocks.rpc }),
 }));
 vi.mock("@/lib/env/public", () => ({
   getSupabaseConfig: () => ({
@@ -38,6 +39,7 @@ describe("full-document logout", () => {
       { name: "sb-other-project-auth-token" },
     ]);
     mocks.signOut.mockResolvedValue({ error: null });
+    mocks.rpc.mockResolvedValue({ error: null });
   });
   it("returns a 303 login redirect and expires every chunk for this project", async () => {
     const response = await POST(
@@ -52,6 +54,7 @@ describe("full-document logout", () => {
     );
     expect(response.headers.get("cache-control")).toContain("no-store");
     expect(mocks.signOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(mocks.rpc).toHaveBeenCalledWith("end_valida_session");
     expect(mocks.delete).toHaveBeenCalledWith("valida-simulation");
     expect(mocks.set.mock.calls.map((c) => c[0])).toEqual([
       "sb-qa-project-auth-token.0",

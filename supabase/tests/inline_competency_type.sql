@@ -1,6 +1,8 @@
 begin;
+\ir fixtures/auth-session.inc
+
 -- Positive privileged fixtures represent a completed MFA verification.
-select set_config('request.jwt.claims','{"aal":"aal2"}',true);
+select pg_temp.set_session_claims('{"aal":"aal2"}',true);
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
 select plan(1);
@@ -9,7 +11,7 @@ create function pg_temp.deny_inline(statement text) returns void language plpgsq
 insert into auth.users(id,email) select ('ba110000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid,'inline.qa.'||i||'@example.invalid' from generate_series(1,3)i;
 insert into public.profiles(id,branch_code,full_name,is_active) select ('ba110000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid,'DPS','[CONTOH] inline QA '||i,true from generate_series(1,3)i;
 insert into public.user_role_assignments(profile_id,branch_code,role_code,grant_reason) select ('ba110000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid,'DPS',(array['hrga','super_admin','coordinator'])[i],'[CONTOH] transaction test' from generate_series(1,3)i;
-select set_config('request.jwt.claim.sub','ba110000-0000-4000-8000-000000000001',true);
+select pg_temp.set_session_actor('ba110000-0000-4000-8000-000000000001',true);
 set local role authenticated;
 select * from public.create_personnel_competency_type('DPS','  [CONTOH]  New Competency QA  ');
 select * from public.create_personnel_competency_type('DPS','[contoh] new competency qa');
@@ -18,9 +20,9 @@ select pg_temp.assert_inline((select category='personnel' and created_by=auth.ui
 select pg_temp.deny_inline($q$select * from public.create_personnel_competency_type('DPS','x')$q$);
 select pg_temp.deny_inline($q$select * from public.create_personnel_competency_type('OTHER','[CONTOH] wrong branch')$q$);
 select pg_temp.deny_inline($q$insert into public.certificate_types(code,name,category,branch_code) values('CONTOH_INLINE_DENIED','[CONTOH] forbidden client','client','DPS')$q$);
-select set_config('request.jwt.claim.sub','ba110000-0000-4000-8000-000000000003',true);
+select pg_temp.set_session_actor('ba110000-0000-4000-8000-000000000003',true);
 select pg_temp.deny_inline($q$select * from public.create_personnel_competency_type('DPS','[CONTOH] unauthorized')$q$);
-select set_config('request.jwt.claim.sub','ba110000-0000-4000-8000-000000000002',true);
+select pg_temp.set_session_actor('ba110000-0000-4000-8000-000000000002',true);
 select * from public.create_personnel_competency_type('DPS','[CONTOH] Admin competency QA');
 reset role;
 select pass('HRGA/admin inline competency creation, case/spacing deduplication, category and branch scope');

@@ -1,4 +1,6 @@
 begin;
+\ir fixtures/auth-session.inc
+
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
 select plan(1);
@@ -35,15 +37,15 @@ insert into public.personnel_certificates(id,branch_code,employee_id,certificate
  ('ad920000-0000-4000-8000-000000000011','EMQ','ad920000-0000-4000-8000-000000000003','ad920000-0000-4000-8000-000000000006','[UJI] License Resigned','QA-INACTIVE',current_date+7,'ad920000-0000-4000-8000-000000000004',true);
 insert into public.equipment(id,branch_code,name,ownership,portfolio_id,is_active) values('ad920000-0000-4000-8000-000000000012','EMQ','[UJI] Instrument','internal','ad920000-0000-4000-8000-000000000004',true);
 insert into public.calibrations(equipment_id,branch_code,certificate_number,calibration_date,due_date,is_active) values('ad920000-0000-4000-8000-000000000012','EMQ','QA-CALIBRATION',current_date-358,current_date+7,true);
-select set_config('request.jwt.claims','{"role":"authenticated","aal":"aal2","sub":"ad920000-0000-4000-8000-000000000001"}',true);
-select set_config('request.jwt.claim.sub','ad920000-0000-4000-8000-000000000001',true);
+select pg_temp.set_session_claims('{"role":"authenticated","aal":"aal2","sub":"ad920000-0000-4000-8000-000000000001"}',true);
+select pg_temp.set_session_actor('ad920000-0000-4000-8000-000000000001',true);
 set local role authenticated;
 update public.employee_directory set employment_status='inactive',employment_status_reason='resigned',employment_status_note='Synthetic resigned fixture',employment_status_effective_on=(now() at time zone 'Asia/Makassar')::date where id='ad920000-0000-4000-8000-000000000003';
 select public.configure_email_reminders('EMQ',true,array[90,60,30,7,0,-7,-30]);
 select pg_temp.denied_email($q$select public.enqueue_due_email_reminders('test')$q$);
 select pg_temp.denied_email($q$select pg_temp.enqueue_validated_email('DPS','ad920000-0000-4000-8000-000000000009',null,'test','QA subject','Synthetic email body for QA only')$q$);
 
-select set_config('request.jwt.claims','{"role":"service_role","aal":"aal2","sub":"ad920000-0000-4000-8000-000000000001"}',true);
+select pg_temp.set_session_claims('{"role":"service_role","aal":"aal2","sub":"ad920000-0000-4000-8000-000000000001"}',true);
 set local role service_role;
 do $$ declare a uuid;b uuid;begin
  a:=pg_temp.enqueue_validated_email('EMQ','ad920000-0000-4000-8000-000000000009',null,'test','QA subject','Synthetic email body for QA only');
@@ -65,7 +67,7 @@ do $$ declare job public.email_outbox;begin
  perform pg_temp.check_email((select count(*)=0 from public.claim_email_deliveries(1,'test',job.id)),'Uncertain delivery was retried');
 end $$;
 reset role;
-select set_config('request.jwt.claims','{"role":"authenticated","aal":"aal2","sub":"ad920000-0000-4000-8000-000000000001"}',true);
+select pg_temp.set_session_claims('{"role":"authenticated","aal":"aal2","sub":"ad920000-0000-4000-8000-000000000001"}',true);
 set local role authenticated;
 select pg_temp.denied_email($q$select public.manage_email_delivery('EMQ',(select id from public.email_outbox where branch_code='EMQ' and state='uncertain'),'retry','Synthetic unsafe retry')$q$);
 select pg_temp.check_email((select count(*)>5 from public.email_delivery_events e join public.email_outbox o on o.id=e.outbox_id where o.branch_code='EMQ'),'Delivery audit is incomplete');
@@ -78,7 +80,7 @@ do $$ declare job uuid;begin
 end $$;
 -- Changing the certificate invalidates a queued snapshot before dispatch.
 update public.client_certificates set expiry_date=expiry_date+1 where id='ad920000-0000-4000-8000-000000000009';
-select set_config('request.jwt.claims','{"role":"service_role","aal":"aal2","sub":"ad920000-0000-4000-8000-000000000001"}',true);
+select pg_temp.set_session_claims('{"role":"service_role","aal":"aal2","sub":"ad920000-0000-4000-8000-000000000001"}',true);
 set local role service_role;
 do $$ declare job uuid;begin
  select id into job from public.email_outbox where branch_code='EMQ' and kind='reminder' and domain='clients';
@@ -86,12 +88,12 @@ do $$ declare job uuid;begin
  perform pg_temp.check_email((select result_code='SOURCE_CHANGED' from public.email_outbox where id=job),'Stale source not cancelled');
 end $$;
 reset role;
-select set_config('request.jwt.claims','{"role":"authenticated","aal":"aal2","sub":"ad920000-0000-4000-8000-000000000001"}',true);
+select pg_temp.set_session_claims('{"role":"authenticated","aal":"aal2","sub":"ad920000-0000-4000-8000-000000000001"}',true);
 set local role authenticated;
 -- Removing the previous threshold cancels old queued reminders, rather than
 -- sending an H-7 snapshot after its useful window has passed.
 select public.configure_email_reminders('EMQ',true,array[0,-7]);
-select set_config('request.jwt.claims','{"role":"service_role","aal":"aal2","sub":"ad920000-0000-4000-8000-000000000001"}',true);
+select pg_temp.set_session_claims('{"role":"service_role","aal":"aal2","sub":"ad920000-0000-4000-8000-000000000001"}',true);
 set local role service_role;
 do $$ declare job uuid;begin
  select id into job from public.email_outbox where branch_code='EMQ' and kind='reminder' and domain='calibrations';
@@ -99,8 +101,8 @@ do $$ declare job uuid;begin
  perform pg_temp.check_email((select result_code='REMINDER_WINDOW_CHANGED' from public.email_outbox where id=job),'Outdated reminder window not cancelled');
 end $$;
 reset role;
-select set_config('request.jwt.claims','{"role":"authenticated","aal":"aal2","sub":"ad920000-0000-4000-8000-000000000088"}',true);
-select set_config('request.jwt.claim.sub','ad920000-0000-4000-8000-000000000088',true);
+select pg_temp.set_session_claims('{"role":"authenticated","aal":"aal2","sub":"ad920000-0000-4000-8000-000000000088"}',true);
+select pg_temp.set_session_actor('ad920000-0000-4000-8000-000000000088',true);
 set local role authenticated;
 select pg_temp.check_email((select count(*)=0 from public.email_outbox where branch_code='EMQ'),'Unauthorized account can see email audit');
 select pg_temp.denied_email($q$select public.configure_email_reminders('EMQ',false,array[7,0])$q$);

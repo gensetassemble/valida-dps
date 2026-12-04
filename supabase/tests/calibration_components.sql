@@ -1,5 +1,7 @@
 -- Run only against isolated development: synthetic records, transaction rollback.
 begin;
+\ir fixtures/auth-session.inc
+
 create function pg_temp.uma_assert(ok boolean,message text) returns void language plpgsql as $$begin if ok is distinct from true then raise exception 'UMA test: %',message;end if;end$$;
 create function pg_temp.uma_denied(q text) returns void language plpgsql as $$begin begin execute q;exception when others then return;end;raise exception 'Expected UMA rejection';end$$;
 insert into public.branches(code,name) values('UMAQA','[UJI] UMA import rollback');
@@ -13,8 +15,8 @@ select ('e9120000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid,'UMAQA',(array['
 insert into public.portfolios(id,branch_code,code,name) values('e9140000-0000-4000-8000-000000000001','UMAQA','PIK','PIK'),('e9140000-0000-4000-8000-000000000002','UMAQA','LAB','LAB');
 insert into public.employee_portfolio_assignments(branch_code,employee_id,portfolio_id,assignment_type,verification_status,approved_at)
 values('UMAQA','e9130000-0000-4000-8000-000000000002','e9140000-0000-4000-8000-000000000001','equipment_responsible','verified',now()),('UMAQA','e9130000-0000-4000-8000-000000000003','e9140000-0000-4000-8000-000000000001','coordinator','verified',now());
-select set_config('request.jwt.claim.sub','e9120000-0000-4000-8000-000000000002',true);
-select set_config('request.jwt.claims','{"aal":"aal2"}',true);
+select pg_temp.set_session_actor('e9120000-0000-4000-8000-000000000002',true);
+select pg_temp.set_session_claims('{"aal":"aal2"}',true);
 set local role authenticated;
 -- Isolated valve certificates; always roll back.
 select public.sync_equipment_uma('UMAQA','valves.csv',repeat('a',64),'[{"sheet":"LAB","row":9,"portfolio":"PIK","name":"[UJI] Rotameter Impinger","tag":"VALVE-1","serial":"VS1","asset":{"serial":"VS1"},"calibration":{"certificate_number":"K-1236 A / KL","issue_date":"2026-01-01","due_date":"2027-01-01","interval_months":12}},{"sheet":"LAB","row":14,"portfolio":"PIK","name":"[UJI] Rotameter Impinger","tag":"VALVE-1","serial":"VS1","asset":{"serial":"VS1"},"calibration":{"certificate_number":"K-1236 B / KL","issue_date":"2026-01-01","due_date":"2027-01-10","interval_months":12}}]');

@@ -1,6 +1,8 @@
 begin;
+\ir fixtures/auth-session.inc
+
 -- Positive privileged fixtures represent a completed MFA verification.
-select set_config('request.jwt.claims','{"aal":"aal2"}',true);
+select pg_temp.set_session_claims('{"aal":"aal2"}',true);
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
 select plan(1);
@@ -33,7 +35,7 @@ insert into public.personnel_certificates(id,branch_code,employee_id,certificate
  ('af600000-0000-4000-8000-000000000001','DPS','af200000-0000-4000-8000-000000000005','af500000-0000-4000-8000-000000000001','[CONTOH] OLD','[CONTOH] Old certificate','2024-01-01','2025-01-01','term'),
  ('af600000-0000-4000-8000-000000000002','DPS','af200000-0000-4000-8000-000000000005','af500000-0000-4000-8000-000000000001','[CONTOH] NEW','[CONTOH] Replacement','2026-01-01','2027-01-01','term'),
  ('af600000-0000-4000-8000-000000000003','DPS','af200000-0000-4000-8000-000000000005','af500000-0000-4000-8000-000000000001','[CONTOH] LIFE','[CONTOH] Lifetime','2024-01-01',null,'lifetime');
-select set_config('request.jwt.claim.sub','af100000-0000-4000-8000-000000000001',true);
+select pg_temp.set_session_actor('af100000-0000-4000-8000-000000000001',true);
 set local role authenticated;
 insert into public.operational_coordinators(id,branch_code,full_name) values('af700000-0000-4000-8000-000000000001','DPS','[CONTOH] Workflow Coordinator');
 insert into public.portfolio_coordinators(id,branch_code,portfolio_id,coordinator_id,employee_id,effective_from) values('af710000-0000-4000-8000-000000000001','DPS','af300000-0000-4000-8000-000000000001','af700000-0000-4000-8000-000000000001','af200000-0000-4000-8000-000000000002','2020-01-01');
@@ -42,14 +44,14 @@ insert into public.equipment(id,branch_code,portfolio_id,name) values('af400000-
 select pg_temp.assert_workflow((select responsible_employee_id='af200000-0000-4000-8000-000000000002' from public.equipment where id='af400000-0000-4000-8000-000000000003'),'auto coordinator');
 select pg_temp.assert_workflow((select responsible_employee_id is null from public.equipment where id='af400000-0000-4000-8000-000000000001'),'old responsibility untouched');
 select pg_temp.expect_workflow_failure($q$insert into public.calibration_requests(branch_code,equipment_id,status,request_number,unit_name,notes) values('DPS','af400000-0000-4000-8000-000000000001','submitted','1001','DPS','[CONTOH] forbidden admin request')$q$,'admin without coordinator cannot submit');
-select set_config('request.jwt.claim.sub','af100000-0000-4000-8000-000000000002',true);
+select pg_temp.set_session_actor('af100000-0000-4000-8000-000000000002',true);
 select pg_temp.expect_workflow_failure($q$insert into public.calibration_requests(branch_code,equipment_id,status,request_number,unit_name,notes) values('DPS','af400000-0000-4000-8000-000000000002','submitted','1002','DPS','[CONTOH] outside scope')$q$,'coordinator portfolio isolation');
 select pg_temp.expect_workflow_failure($q$insert into public.calibration_requests(branch_code,equipment_id,status,request_number,unit_name,notes,estimated_days) values('DPS','af400000-0000-4000-8000-000000000001','submitted','1003','DPS','[CONTOH] cannot fill estimates',2)$q$,'manual costs stay outside system');
 insert into public.calibration_requests(id,branch_code,equipment_id,status,request_kind,request_number,unit_name,notes,requester_npp) values('af800000-0000-4000-8000-000000000001','DPS','af400000-0000-4000-8000-000000000001','submitted','repair','1004','DPS','[CONTOH] repair request','99999');
 select pg_temp.assert_workflow((select status='submitted' and requester_npp='03702' and requester_name='[CONTOH] Workflow Person 2' and created_at=now() and not requester_signed and signed_document_id is null from public.calibration_requests where id='af800000-0000-4000-8000-000000000001'),'direct submission without signature gate, directory identity stamped');
 select pg_temp.expect_workflow_failure($q$insert into public.calibration_requests(branch_code,equipment_id,status,request_number,unit_name,notes) values('DPS','af400000-0000-4000-8000-000000000001','submitted','1005','DPS','[CONTOH] duplicate request')$q$,'one active request');
 select pg_temp.expect_workflow_failure($q$update public.calibration_requests set status='completed' where id='af800000-0000-4000-8000-000000000001'$q$,'coordinator cannot update PTK progress');
-select set_config('request.jwt.claim.sub','af100000-0000-4000-8000-000000000003',true);
+select pg_temp.set_session_actor('af100000-0000-4000-8000-000000000003',true);
 select pg_temp.assert_workflow(exists(select 1 from public.user_notifications where title='Permintaan alat: Sedang Diajukan'),'PTK receives submission notification');
 select pg_temp.expect_workflow_failure($q$insert into public.calibration_requests(branch_code,equipment_id,status,request_number,unit_name,notes) values('DPS','af400000-0000-4000-8000-000000000003','submitted','1006','DPS','[CONTOH] PTK cannot apply')$q$,'PTK cannot submit');
 select pg_temp.expect_workflow_failure($q$update public.calibration_requests set status='accepted',estimated_cost=30 where id='af800000-0000-4000-8000-000000000001'$q$,'PTK cannot track manual Excel costs');
@@ -59,7 +61,7 @@ update public.calibration_requests set status='completed' where id='af800000-000
 select pg_temp.assert_workflow((select calibration_id is null and estimated_days is null and estimated_cost is null from public.calibration_requests where id='af800000-0000-4000-8000-000000000001'),'completion tracks progress only');
 select pg_temp.assert_workflow(not exists(select 1 from public.calibrations where equipment_id='af400000-0000-4000-8000-000000000001'),'completion does not fabricate calibration result');
 select pg_temp.expect_workflow_failure($q$update public.calibration_requests set status='accepted' where id='af800000-0000-4000-8000-000000000001'$q$,'closed history immutable');
-select set_config('request.jwt.claim.sub','af100000-0000-4000-8000-000000000004',true);
+select pg_temp.set_session_actor('af100000-0000-4000-8000-000000000004',true);
 insert into public.personnel_certificates(id,branch_code,employee_id,certificate_type_id,certificate_number,original_title,issue_date,expiry_date) values('af600000-0000-4000-8000-000000000004','DPS','af200000-0000-4000-8000-000000000002','af500000-0000-4000-8000-000000000001','[CONTOH] COORDINATOR','[CONTOH] Coordinator own certificate','2024-01-01','2025-01-01');
 insert into public.personnel_renewal_cases(id,branch_code,certificate_id,notes) values('af900000-0000-4000-8000-000000000002','DPS','af600000-0000-4000-8000-000000000004','[CONTOH] Owner is also coordinator');
 select pg_temp.assert_workflow((select holder_delivery_available from public.personnel_renewal_events where case_id='af900000-0000-4000-8000-000000000002'),'coordinator certificate holder delivery is recognized');
@@ -73,7 +75,7 @@ select pg_temp.expect_workflow_failure($q$update public.personnel_renewal_cases 
 update public.personnel_certificates set source_folder_url='https://drive.google.com/drive/folders/CONTOH-WORKFLOW',source_provider='google_drive_folder' where id='af600000-0000-4000-8000-000000000002';
 update public.personnel_renewal_cases set status='renewed',replacement_certificate_id='af600000-0000-4000-8000-000000000002',notes='[CONTOH] Replacement and evidence checked' where id='af900000-0000-4000-8000-000000000001';
 select pg_temp.assert_workflow((select expiry_date='2025-01-01' from public.personnel_certificates where id='af600000-0000-4000-8000-000000000001'),'old expiry unchanged');
-select set_config('request.jwt.claim.sub','af100000-0000-4000-8000-000000000005',true);
+select pg_temp.set_session_actor('af100000-0000-4000-8000-000000000005',true);
 select pg_temp.assert_workflow(private.actor_enabled(),'active account does not require employee activation');
 select pg_temp.assert_workflow((select status='renewed' from public.personnel_renewal_cases where id='af900000-0000-4000-8000-000000000001'),'holder own status');
 select pg_temp.assert_workflow((select count(*)=2 from public.user_notifications where profile_id=auth.uid()),'holder receives processing start and completion without placeholder event');
@@ -82,10 +84,10 @@ update public.user_notifications set read_at=now() where profile_id=auth.uid();
 select pg_temp.assert_workflow(not exists(select 1 from public.user_notifications where read_at is null),'mark read');
 update public.personnel_renewal_cases set notes='[CONTOH] holder cannot edit official process' where id='af900000-0000-4000-8000-000000000001';
 select pg_temp.assert_workflow((select notes='[CONTOH] Replacement and evidence checked' from public.personnel_renewal_cases where id='af900000-0000-4000-8000-000000000001'),'holder RLS update affects zero rows');
-select set_config('request.jwt.claim.sub','af100000-0000-4000-8000-000000000006',true);
+select pg_temp.set_session_actor('af100000-0000-4000-8000-000000000006',true);
 select pg_temp.assert_workflow(exists(select 1 from public.calibration_requests where id='af800000-0000-4000-8000-000000000001'),'branch head can read');
 select pg_temp.assert_workflow(not has_table_privilege('authenticated','public.calibration_request_events','UPDATE') and not has_table_privilege('authenticated','public.personnel_renewal_events','INSERT'),'history is trigger only');
-select set_config('request.jwt.claim.sub','af100000-0000-4000-8000-000000000007',true);
+select pg_temp.set_session_actor('af100000-0000-4000-8000-000000000007',true);
 select pg_temp.assert_workflow(not exists(select 1 from public.calibration_requests where branch_code='DPS'),'cross branch request isolation');
 select pg_temp.assert_workflow(not exists(select 1 from public.personnel_renewal_cases where branch_code='DPS'),'cross branch HRGA isolation');
 reset role;
@@ -93,9 +95,9 @@ select pg_temp.assert_workflow((select count(*)=3 from public.calibration_reques
 select pg_temp.assert_workflow(not exists(select profile_id,event_id from public.user_notifications group by profile_id,event_id having count(*)>1),'notification deduplication');
 -- Cleanup is explicit and role-scoped; test fixtures roll back with the suite.
 reset role;
-select set_config('request.jwt.claim.sub','',true);
+select pg_temp.set_session_actor('',true);
 insert into public.user_role_assignments(profile_id,branch_code,role_code,grant_reason) values('af100000-0000-4000-8000-000000000001','DPS','super_admin','[CONTOH] cleanup test');
-select set_config('request.jwt.claim.sub','af100000-0000-4000-8000-000000000002',true);
+select pg_temp.set_session_actor('af100000-0000-4000-8000-000000000002',true);
 set local role authenticated;
 insert into public.calibration_requests(id,branch_code,equipment_id,status,request_number,unit_name,notes) values('af800000-0000-4000-8000-000000000002','DPS','af400000-0000-4000-8000-000000000001','submitted','1007','DPS','[CONTOH] cleanup request');
 select pg_temp.expect_workflow_failure($q$select public.manage_equipment_request('af800000-0000-4000-8000-000000000002',null,'cancel')$q$,'null version rejected');
@@ -104,21 +106,21 @@ select public.manage_equipment_request('af800000-0000-4000-8000-000000000002',1,
 select pg_temp.assert_workflow((select status='cancelled' and version=2 from public.calibration_requests where id='af800000-0000-4000-8000-000000000002'),'creator coordinator cancels');
 select pg_temp.assert_workflow(exists(select 1 from public.notification_inbox_records n join public.calibration_request_events e on e.id=n.event_id where e.request_id='af800000-0000-4000-8000-000000000002'),'ordinary cancellation remains visible before history cleanup');
 select pg_temp.expect_workflow_failure($q$select public.manage_equipment_request('af800000-0000-4000-8000-000000000002',2,'delete_history')$q$,'coordinator cannot delete history');
-select set_config('request.jwt.claim.sub','af100000-0000-4000-8000-000000000003',true);
+select pg_temp.set_session_actor('af100000-0000-4000-8000-000000000003',true);
 select pg_temp.expect_workflow_failure($q$select public.manage_equipment_request('af800000-0000-4000-8000-000000000002',2,'delete_history')$q$,'PTK cannot delete history');
-select set_config('request.jwt.claim.sub','af100000-0000-4000-8000-000000000007',true);
+select pg_temp.set_session_actor('af100000-0000-4000-8000-000000000007',true);
 select pg_temp.expect_workflow_failure($q$select public.manage_equipment_request('af800000-0000-4000-8000-000000000002',2,'delete_history')$q$,'other branch cannot delete history');
-select set_config('request.jwt.claim.sub','af100000-0000-4000-8000-000000000001',true);
+select pg_temp.set_session_actor('af100000-0000-4000-8000-000000000001',true);
 select public.manage_equipment_request('af800000-0000-4000-8000-000000000002',2,'delete_history');
 select pg_temp.assert_workflow(not exists(select 1 from public.calibration_requests where id='af800000-0000-4000-8000-000000000002'),'deleted history hidden by RLS');
 select pg_temp.expect_workflow_failure($q$select public.manage_equipment_request('af800000-0000-4000-8000-000000000002',3,'cancel')$q$,'deleted request cannot be changed');
-select set_config('request.jwt.claim.sub','af100000-0000-4000-8000-000000000002',true);
+select pg_temp.set_session_actor('af100000-0000-4000-8000-000000000002',true);
 insert into public.calibration_requests(id,branch_code,equipment_id,status,request_number,unit_name,notes) values('af800000-0000-4000-8000-000000000003','DPS','af400000-0000-4000-8000-000000000001','submitted','1008','DPS','[CONTOH] reapply after cancel');
-select set_config('request.jwt.claim.sub','af100000-0000-4000-8000-000000000001',true);
+select pg_temp.set_session_actor('af100000-0000-4000-8000-000000000001',true);
 select pg_temp.expect_workflow_failure($q$select public.manage_equipment_request('af800000-0000-4000-8000-000000000003',1,'delete_history')$q$,'active request must be cancelled first');
-select set_config('request.jwt.claim.sub','af100000-0000-4000-8000-000000000004',true);
+select pg_temp.set_session_actor('af100000-0000-4000-8000-000000000004',true);
 select pg_temp.expect_workflow_failure($q$select public.manage_equipment_request('af800000-0000-4000-8000-000000000003',1,'cancel')$q$,'HRGA cannot cancel equipment request');
-select set_config('request.jwt.claim.sub','af100000-0000-4000-8000-000000000003',true);
+select pg_temp.set_session_actor('af100000-0000-4000-8000-000000000003',true);
 select public.manage_equipment_request('af800000-0000-4000-8000-000000000003',1,'cancel');
 reset role;
 select pg_temp.assert_workflow((select history_deleted_at is not null and history_deleted_by='af100000-0000-4000-8000-000000000001' from public.calibration_requests where id='af800000-0000-4000-8000-000000000002'),'deletion attribution retained');
@@ -130,11 +132,11 @@ select pg_temp.assert_workflow((select previous_certificate_id='af600000-0000-40
 select pg_temp.assert_workflow(not exists(select 1 from public.operational_scope_records where domain='personnel' and id='af600000-0000-4000-8000-000000000001'),'dashboard excludes replaced version');
 select pg_temp.assert_workflow(exists(select 1 from public.operational_scope_records where domain='personnel' and id='af600000-0000-4000-8000-000000000002'),'dashboard uses replacement');
 select pg_temp.assert_workflow(exists(select 1 from public.user_notification_details where display_title like '%Workflow Person 5%' and display_title like '%[CONTOH] OLD%' and replacement_certificate_number='[CONTOH] NEW' and display_href like '%af600000-0000-4000-8000-000000000002%'),'existing notifications identify employee/license/certificate and link replacement');
-select set_config('request.jwt.claim.sub','af100000-0000-4000-8000-000000000007',true);
+select pg_temp.set_session_actor('af100000-0000-4000-8000-000000000007',true);
 set local role authenticated;
 select pg_temp.assert_workflow(not exists(select 1 from public.user_notification_details where branch_code='DPS'),'notification detail preserves recipient isolation');
 reset role;
-select set_config('request.jwt.claim.sub','af100000-0000-4000-8000-000000000002',true);
+select pg_temp.set_session_actor('af100000-0000-4000-8000-000000000002',true);
 set local role authenticated;
 insert into public.equipment(id,branch_code,portfolio_id,name) values('af400000-0000-4000-8000-000000000004','DPS','af300000-0000-4000-8000-000000000001','[CONTOH] Coordinator added asset');
 update public.equipment set name='[CONTOH] Coordinator updated asset' where id='af400000-0000-4000-8000-000000000004';
@@ -148,7 +150,7 @@ select pg_temp.expect_workflow_failure($q$update public.calibration_requests set
 reset role;
 
 -- Renewal cleanup preserves certificates and completed generation links.
-select set_config('request.jwt.claim.sub','af100000-0000-4000-8000-000000000004',true);
+select pg_temp.set_session_actor('af100000-0000-4000-8000-000000000004',true);
 set local role authenticated;
 select pg_temp.expect_workflow_failure($q$select public.manage_personnel_renewal('af900000-0000-4000-8000-000000000001','DPS',1,'delete_history','[CONTOH] stale request')$q$,'stale version rejected');
 insert into public.personnel_renewal_cases(id,certificate_id,branch_code,status,notes) values('af900000-0000-4000-8000-000000000007','af600000-0000-4000-8000-000000000002','DPS','unprocessed','[CONTOH] New cycle after previous renewal');
@@ -167,9 +169,9 @@ select pg_temp.assert_workflow((select status='cancelled' and version=2 from pub
 select public.manage_personnel_renewal('af900000-0000-4000-8000-000000000008','DPS',2,'delete_history','[CONTOH] Hide testing process');
 insert into public.personnel_renewal_cases(id,certificate_id,branch_code,status,notes) values('af900000-0000-4000-8000-000000000009','af600000-0000-4000-8000-000000000001','DPS','unprocessed','[CONTOH] Reopened after cancellation');
 select pg_temp.assert_workflow((select count(*)=1 from public.personnel_certificate_portfolios where id='af600000-0000-4000-8000-000000000001'),'cancelled and restarted process does not duplicate certificate rows');
-select set_config('request.jwt.claim.sub','af100000-0000-4000-8000-000000000002',true);
+select pg_temp.set_session_actor('af100000-0000-4000-8000-000000000002',true);
 select pg_temp.expect_workflow_failure($q$select public.manage_personnel_renewal('af900000-0000-4000-8000-000000000009','DPS',1,'cancel','[CONTOH] coordinator forbidden')$q$,'coordinator cannot cancel HRGA process');
-select set_config('request.jwt.claim.sub','af100000-0000-4000-8000-000000000007',true);
+select pg_temp.set_session_actor('af100000-0000-4000-8000-000000000007',true);
 select pg_temp.expect_workflow_failure($q$select public.manage_personnel_renewal('af900000-0000-4000-8000-000000000009','DPS',1,'cancel','[CONTOH] wrong branch forbidden')$q$,'cross branch cleanup denied');
 reset role;
 
@@ -181,7 +183,7 @@ select pg_temp.assert_workflow(exists(select 1 from public.user_notifications n 
 select pg_temp.assert_workflow(exists(select 1 from public.user_notifications n join public.calibration_request_events e on e.id=n.event_id where e.request_id='af800000-0000-4000-8000-000000000003' and n.archived_at is null),'another cancelled process on same equipment stays in inbox');
 select pg_temp.assert_workflow(exists(select 1 from public.user_notifications where archived_at is not null and read_at is null),'archive does not pretend unread entries were read');
 select pg_temp.assert_workflow(not has_column_privilege('authenticated','public.user_notifications','archived_at','UPDATE') and not has_function_privilege('authenticated','private.archive_workflow_notifications()','EXECUTE'),'clients cannot forge archival or call internal archive trigger');
-select set_config('request.jwt.claim.sub','af100000-0000-4000-8000-000000000003',true);
+select pg_temp.set_session_actor('af100000-0000-4000-8000-000000000003',true);
 set local role authenticated;
 select pg_temp.assert_workflow((select count(*) from public.user_notifications where archived_at is null and read_at is null)=(select count(*) from public.notification_inbox_records where read_at is null),'sidebar unread count equals active inbox for PTK');
 reset role;

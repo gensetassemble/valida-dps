@@ -1,4 +1,6 @@
 begin;
+\ir fixtures/auth-session.inc
+
 -- Isolated development fixtures; every change is rolled back.
 create function pg_temp.assert_equipment_delete(ok boolean, message text) returns void language plpgsql as $$
 begin if ok is distinct from true then raise exception '%',message; end if; end $$;
@@ -13,18 +15,18 @@ select ('ed110000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid,'EDEL',(array['s
 insert into public.equipment(id,branch_code,name,is_active)
 select ('ed130000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid,'EDEL','[UJI] Equipment '||i,i=2 from generate_series(1,3)i;
 insert into public.calibrations(branch_code,equipment_id) values('EDEL','ed130000-0000-4000-8000-000000000003');
-select set_config('request.jwt.claim.sub','ed110000-0000-4000-8000-000000000001',true);
-select set_config('request.jwt.claims','{"aal":"aal1"}',true);
+select pg_temp.set_session_actor('ed110000-0000-4000-8000-000000000001',true);
+select pg_temp.set_session_claims('{"aal":"aal1"}',true);
 set local role authenticated;
 select pg_temp.assert_equipment_delete(private.has_role('EDEL',array['admin']),'Password-only Super Admin retains authorized access');
 reset role;
 select pg_temp.assert_equipment_delete((select count(*)=3 from public.equipment where branch_code='EDEL'),'Authorization check does not mutate equipment');
-select set_config('request.jwt.claim.sub','ed110000-0000-4000-8000-000000000002',true);
+select pg_temp.set_session_actor('ed110000-0000-4000-8000-000000000002',true);
 set local role authenticated;
 delete from public.equipment where branch_code='EDEL';
 reset role;
 select pg_temp.assert_equipment_delete((select count(*)=3 from public.equipment where branch_code='EDEL'),'PTK must not delete equipment permanently');
-select set_config('request.jwt.claim.sub','ed110000-0000-4000-8000-000000000001',true);
+select pg_temp.set_session_actor('ed110000-0000-4000-8000-000000000001',true);
 set local role authenticated;
 delete from public.equipment where id='ed130000-0000-4000-8000-000000000002';
 do $$begin
@@ -47,14 +49,14 @@ select ('ed130000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid,'EDEL','[UJI] Sc
 case when i=5 then 'ed140000-0000-4000-8000-000000000002'::uuid else 'ed140000-0000-4000-8000-000000000001'::uuid end from generate_series(4,6)i;
 insert into public.employee_portfolio_assignments(employee_id,portfolio_id,branch_code,assignment_type,effective_from,verification_status,is_active)
 select ('ed120000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid,'ed140000-0000-4000-8000-000000000001','EDEL',case when i=2 then 'equipment_responsible' else 'coordinator' end,'2020-01-01','verified',true from generate_series(2,3)i;
-select set_config('request.jwt.claim.sub','ed110000-0000-4000-8000-000000000002',true);
+select pg_temp.set_session_actor('ed110000-0000-4000-8000-000000000002',true);
 set local role authenticated;
 delete from public.equipment where id='ed130000-0000-4000-8000-000000000005';
 delete from public.equipment where id='ed130000-0000-4000-8000-000000000004';
 reset role;
 select pg_temp.assert_equipment_delete(not exists(select 1 from public.equipment where id='ed130000-0000-4000-8000-000000000004'),'PTK may delete its scoped archived equipment');
 select pg_temp.assert_equipment_delete(exists(select 1 from public.equipment where id='ed130000-0000-4000-8000-000000000005'),'PTK cannot delete outside its scope');
-select set_config('request.jwt.claim.sub','ed110000-0000-4000-8000-000000000003',true);
+select pg_temp.set_session_actor('ed110000-0000-4000-8000-000000000003',true);
 set local role authenticated;
 delete from public.equipment where id='ed130000-0000-4000-8000-000000000005';
 delete from public.equipment where id='ed130000-0000-4000-8000-000000000006';

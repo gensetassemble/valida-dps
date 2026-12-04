@@ -8,11 +8,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { SIMULATION_BRANCH, SIMULATION_COOKIE, simulationScopes } from "@/lib/simulation";
 import { isRole, type Scope } from "./permissions";
 import { initialPasswordRequired } from "./initial-password";
+import { checkIdleSession } from "./idle-session";
 export const requireActiveUser = cache(async () => {
   if (!getSupabaseConfig()) redirect("/login?status=unconfigured");
   const supabase = await createClient();
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) redirect("/login");
+  const idleSession = await checkIdleSession(supabase);
+  if (!idleSession) redirect("/auth/idle");
   if (await initialPasswordRequired(supabase)) redirect("/initial-password");
   const [
     { data: profile, error: profileError },
@@ -53,5 +56,5 @@ export const requireActiveUser = cache(async () => {
   const isSimulation=canSimulate && (await cookies()).get(SIMULATION_COOKIE)?.value === "true";
   const scopes=simulationScopes(grantedScopes,isSimulation);
   if (!scopes.length) redirect("/login?status=unassigned");
-  return { user: data.user, profile:isSimulation?{...profile,branch_code:SIMULATION_BRANCH}:profile, scopes, branches:(branches ?? []).filter(b=>scopes.some(s=>s.branch_code===b.code)), isSimulation,canSimulate };
+  return { user: data.user, profile:isSimulation?{...profile,branch_code:SIMULATION_BRANCH}:profile, scopes, branches:(branches ?? []).filter(b=>scopes.some(s=>s.branch_code===b.code)), isSimulation,canSimulate, idleSession };
 });

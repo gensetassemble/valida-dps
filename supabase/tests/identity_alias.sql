@@ -1,6 +1,8 @@
 begin;
+\ir fixtures/auth-session.inc
+
 -- Positive privileged fixtures represent a completed MFA verification.
-select set_config('request.jwt.claims','{"aal":"aal2"}',true);
+select pg_temp.set_session_claims('{"aal":"aal2"}',true);
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
 select plan(1);
@@ -14,7 +16,7 @@ insert into public.employee_directory(id,branch_code,full_name,npp) values
 insert into public.profiles(id,employee_id,branch_code,full_name,is_active) values('ab100000-0000-4000-8000-000000000001','ab200000-0000-4000-8000-000000000001','DPS','[CONTOH] Alias Admin',true);
 insert into public.user_role_assignments(profile_id,branch_code,role_code,grant_reason) values('ab100000-0000-4000-8000-000000000001','DPS','admin','[CONTOH] Rollback alias regression');
 update public.employee_directory set merged_into_employee_id='ab200000-0000-4000-8000-000000000001',merged_at=now(),merge_reason='[CONTOH] Reviewed identity consolidation' where id='ab200000-0000-4000-8000-000000000002';
-select set_config('request.jwt.claim.sub','ab100000-0000-4000-8000-000000000001',true);
+select pg_temp.set_session_actor('ab100000-0000-4000-8000-000000000001',true);
 set local role authenticated;
 select pg_temp.alias_assert((select count(*)=1 from public.employee_directory_records where id in('ab200000-0000-4000-8000-000000000001','ab200000-0000-4000-8000-000000000002')),'directory shows one identity');
 select pg_temp.alias_assert((select full_name='[CONTOH] Original Identity' and merged_into_employee_id='ab200000-0000-4000-8000-000000000001' from public.employee_directory where id='ab200000-0000-4000-8000-000000000002'),'original record and alias retained');

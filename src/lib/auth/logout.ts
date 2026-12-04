@@ -9,6 +9,8 @@ export async function signOutCurrentDevice() {
   try {
     if (config) {
       const db = await createClient();
+      // Close application access even when remote Auth revocation is delayed.
+      try { await db.rpc("end_valida_session"); } catch { /* Still attempt Auth revocation. */ }
       await db.auth.signOut({ scope: "local" });
     }
   } catch {

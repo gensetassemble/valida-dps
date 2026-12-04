@@ -1,7 +1,9 @@
 -- Synthetic, rolled-back tests for the requested workflow capabilities.
 begin;
+\ir fixtures/auth-session.inc
+
 -- Positive privileged fixtures represent a completed MFA verification.
-select set_config('request.jwt.claims','{"aal":"aal2"}',true);
+select pg_temp.set_session_claims('{"aal":"aal2"}',true);
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
 select plan(1);
@@ -24,7 +26,7 @@ insert into public.equipment(id,name,branch_code,ownership,portfolio_id) values
  ('e5000000-0000-4000-8000-000000000001','[CONTOH] Workflow Alat A','DPS','internal','e3000000-0000-4000-8000-000000000001'),
  ('e5000000-0000-4000-8000-000000000002','[CONTOH] Workflow Alat B','DPS','internal','e3000000-0000-4000-8000-000000000002');
 set local role authenticated;
-select set_config('request.jwt.claim.sub','e1000000-0000-4000-8000-000000000001',true);
+select pg_temp.set_session_actor('e1000000-0000-4000-8000-000000000001',true);
 select pg_temp.assert_true(private.has_role('DPS',array['admin']),'IT Officer administers assigned branch');
 select pg_temp.assert_true(not private.has_role('OTHER',array['admin']),'IT Officer cannot administer another branch');
 insert into public.work_areas(name,branch_code) values('[CONTOH] Workflow Admin Positive','DPS');
@@ -33,7 +35,7 @@ do $$ begin begin
  raise exception 'FAIL: IT Officer self grant';exception when insufficient_privilege then null;end;end $$;
 do $$ declare n integer;changed integer;begin
  for n in 2..5 loop
-  perform set_config('request.jwt.claim.sub','e1000000-0000-4000-8000-'||lpad(n::text,12,'0'),true);
+  perform pg_temp.set_session_actor('e1000000-0000-4000-8000-'||lpad(n::text,12,'0'),true);
   perform pg_temp.assert_true(private.has_role('DPS',array['branch_head']),'read-only branch capability');
   perform pg_temp.assert_true(not private.has_role('DPS',array['admin','hrga','equipment_manager','account_manager']),'read-only roles have no writer capability');
   perform pg_temp.assert_true(not private.has_role('OTHER',array['branch_head']),'read-only roles cannot cross branch');
@@ -44,7 +46,7 @@ do $$ declare n integer;changed integer;begin
   begin insert into public.user_role_assignments(profile_id,role_code,branch_code,grant_reason) values('e1000000-0000-4000-8000-000000000006','admin','DPS','[CONTOH] Forbidden privilege escalation.');raise exception 'FAIL: read-only role grants admin';exception when insufficient_privilege then null;end;
  end loop;
 end $$;
-select set_config('request.jwt.claim.sub','e1000000-0000-4000-8000-000000000006',true);
+select pg_temp.set_session_actor('e1000000-0000-4000-8000-000000000006',true);
 select pg_temp.assert_true((select count(*)=1 from public.equipment where id in ('e5000000-0000-4000-8000-000000000001','e5000000-0000-4000-8000-000000000002')),'PTK limited to assigned portfolio');
 insert into public.calibrations(equipment_id,branch_code,laboratory) values('e5000000-0000-4000-8000-000000000001','DPS','[CONTOH] Workflow PTK Positive');
 do $$ declare new_asset uuid;begin

@@ -1,4 +1,6 @@
 begin;
+\ir fixtures/auth-session.inc
+
 create function pg_temp.sim_assert(ok boolean,msg text) returns void language plpgsql as $$begin if ok is distinct from true then raise exception '%',msg;end if;end $$;
 insert into public.branches(code,name) values('REALQA','[UJI] Operational scope'),('SIMDPS','[UJI] Simulation');
 insert into auth.users(id,email) values('ae110000-0000-4000-8000-000000000001','simulation.rollback@example.invalid');
@@ -14,8 +16,8 @@ select 'ae110000-0000-4000-8000-000000000001',b,r,'[UJI] Isolated simulation reg
 from (values('REALQA','tester'),('SIMDPS','super_admin'),('SIMDPS','hrga'),('SIMDPS','equipment_manager'),('SIMDPS','coordinator'),('SIMDPS','account_manager')) x(b,r);
 insert into public.simulation_workspaces(profile_id,branch_code) values('ae110000-0000-4000-8000-000000000001','SIMDPS');
 insert into public.equipment(id,branch_code,name) values('ae130000-0000-4000-8000-000000000001','REALQA','[UJI] Operational equipment');
-select set_config('request.jwt.claim.sub','ae110000-0000-4000-8000-000000000001',true);
-select set_config('request.jwt.claims','{"aal":"aal2"}',true);
+select pg_temp.set_session_actor('ae110000-0000-4000-8000-000000000001',true);
+select pg_temp.set_session_claims('{"aal":"aal2"}',true);
 set local role authenticated;
 update public.equipment set name='MUST NOT CHANGE' where id='ae130000-0000-4000-8000-000000000001';
 select pg_temp.sim_assert((select name='[UJI] Operational equipment' from public.equipment where id='ae130000-0000-4000-8000-000000000001'),'Simulation member cannot alter operational equipment');

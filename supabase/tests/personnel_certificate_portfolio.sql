@@ -1,4 +1,6 @@
 begin;
+\ir fixtures/auth-session.inc
+
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
 select plan(1);
@@ -16,8 +18,8 @@ insert into public.certificate_types(id,branch_code,code,name,category)
  values ('ac910000-0000-4000-8000-000000000004','DPS','UJI_PORTO_LIC','[UJI] License','personnel');
 insert into public.personnel_certificates(id,branch_code,employee_id,certificate_type_id,original_title,issue_date,expiry_date)
  values ('ac910000-0000-4000-8000-000000000005','DPS','ac910000-0000-4000-8000-000000000002','ac910000-0000-4000-8000-000000000004','[UJI] License','2025-01-01','2026-01-01');
-select set_config('request.jwt.claims','{"aal":"aal2"}',true);
-select set_config('request.jwt.claim.sub','ac910000-0000-4000-8000-000000000001',true);
+select pg_temp.set_session_claims('{"aal":"aal2"}',true);
+select pg_temp.set_session_actor('ac910000-0000-4000-8000-000000000001',true);
 set local role authenticated;
 do $$ declare w uuid; replacement uuid; begin
  update public.personnel_certificates set portfolio_id='ac910000-0000-4000-8000-000000000003' where id='ac910000-0000-4000-8000-000000000005';

@@ -7,6 +7,7 @@ export default async function LoginPage({
 }) {
   const { status } = await searchParams;
   const notices: Record<string, string> = {
+    idle: "Sesi berakhir karena tidak ada aktivitas selama 2 jam. Silakan login kembali.",
     unassigned:
       "Akun Anda sudah terdaftar, tetapi belum memiliki peran aplikasi. Minta administrator menambahkan Penugasan Peran pada detail profil pengguna.",
     inactive:

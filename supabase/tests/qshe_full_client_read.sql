@@ -1,4 +1,6 @@
 begin;
+\ir fixtures/auth-session.inc
+
 create function pg_temp.qfc_assert(ok boolean,label text) returns void language plpgsql as $$begin if ok is distinct from true then raise exception 'QSHE read: %',label;end if;end $$;
 insert into public.branches(code,name) values('QFCR','[UJI] QSHE full read'),('QFOT','[UJI] Other branch');
 insert into auth.users(id) values('df110000-0000-4000-8000-000000000001'),('df110000-0000-4000-8000-000000000002');
@@ -22,8 +24,8 @@ insert into public.client_certificates(id,branch_code,client_id,certificate_type
  ('df150000-0000-4000-8000-000000000004','QFOT','df130000-0000-4000-8000-000000000003','df140000-0000-4000-8000-000000000002','[UJI] OUTSIDE','2026-01-01','2027-01-01',true);
 insert into public.client_contacts(branch_code,client_id,name) values('QFCR','df130000-0000-4000-8000-000000000002','[UJI] Contact');
 insert into public.service_types(branch_code,code,name) values('QFCR','TEST','[UJI] Service'),('QFOT','OUT','[UJI] Outside service');
-select set_config('request.jwt.claims','{"aal":"aal1"}',true);
-select set_config('request.jwt.claim.sub','df110000-0000-4000-8000-000000000001',true);
+select pg_temp.set_session_claims('{"aal":"aal1"}',true);
+select pg_temp.set_session_actor('df110000-0000-4000-8000-000000000001',true);
 set local role authenticated;
 select pg_temp.qfc_assert((select count(*)=2 from public.clients),'reads all own branch customers without portfolio assignments');
 select pg_temp.qfc_assert((select count(*)=3 from public.client_certificates),'reads all active and inactive certificates');
@@ -45,12 +47,12 @@ do $$ declare changed integer;begin
  end;
  perform pg_temp.qfc_assert(changed=0,'cannot delete certificates');
 end $$;
-select set_config('request.jwt.claim.sub','df110000-0000-4000-8000-000000000002',true);
+select pg_temp.set_session_actor('df110000-0000-4000-8000-000000000002',true);
 select pg_temp.qfc_assert((select count(*)=3 from public.client_certificates),'second new QSHE inherits same read access');
 reset role;
-select set_config('request.jwt.claim.sub','',true);
+select pg_temp.set_session_actor('',true);
 update public.user_role_assignments set is_active=false where profile_id='df110000-0000-4000-8000-000000000002';
-select set_config('request.jwt.claim.sub','df110000-0000-4000-8000-000000000002',true);
+select pg_temp.set_session_actor('df110000-0000-4000-8000-000000000002',true);
 set local role authenticated;
 select pg_temp.qfc_assert((select count(*)=0 from public.client_certificates),'revoking the role removes access immediately');
 reset role;
